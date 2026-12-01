@@ -77,8 +77,8 @@ svg a text{text-decoration:underline;fill:var(--accent);font:11px ui-monospace,M
 
 <h1>What the nixl checkpoint does while training is paused, before and after this PR</h1>
 <p class="sub"><a href="https://github.com/NVIDIA-NeMo/RL/pull/5255">NVIDIA-NeMo/RL #5255</a>, a follow-up to
-<a href="https://github.com/NVIDIA-NeMo/RL/pull/5137">#5137</a>. Permalinks pin the PR head <code>7796940</code>;
-links into today's <code>main</code> pin <code>02eb4d9</code>.</p>
+<a href="https://github.com/NVIDIA-NeMo/RL/pull/5137">#5137</a>. Permalinks pin the PR head <code>2fee249</code>, which is rebased on
+<code>main</code> <code>02eb4d9</code>; links into <code>main</code> pin that commit.</p>
 
 <div class="status">
 <dl>
@@ -89,7 +89,7 @@ links into today's <code>main</code> pin <code>02eb4d9</code>.</p>
   <dd>Adds the two-phase capture to nixl, behind <code>data_plane.nixl.async_checkpoint</code> (off by default). The
   pause now covers only taking holds on the blobs. The shard files are written after the pause ends.</dd>
   <dt>Status</dt>
-  <dd><span class="verdict good">Works at this PR's head; opt-in.</span> Once rebased on <code>main</code>, the flag
+  <dd><span class="verdict good">Implemented; opt-in.</span> The PR is rebased on <code>main</code>, so turning the flag on
   reaches real single-controller runs, and one rule in it stops them. That is the second page.</dd>
 </dl>
 </div>
@@ -109,14 +109,14 @@ A checkpoint must save a consistent set of keys. So the caller pauses puts and c
 while it takes the cut. The shorter that pause, the less rollout and training time a checkpoint costs.
 Dotted words have a short explanation: hover or tap them.</div>
 
-<p>The old <a href="https://github.com/NVIDIA-NeMo/RL/blob/7796940e7963fdd09f3cd11ce9dbfa3f8a745753/nemo_rl/data_plane/nixl_storage_unit.py#L897"><code>save_shard</code></a>
+<p>The old <a href="https://github.com/NVIDIA-NeMo/RL/blob/2fee249fb66c905eeff616c1db354c106ada1f7d/nemo_rl/data_plane/nixl_storage_unit.py#L1032"><code>save_shard</code></a>
 takes a hold on every published blob, writes them to disk, and drops the holds, all inside the pause. The PR splits that
 method into three parts and calls them at different times:
-<a href="https://github.com/NVIDIA-NeMo/RL/blob/7796940e7963fdd09f3cd11ce9dbfa3f8a745753/nemo_rl/data_plane/nixl_storage_unit.py#L944"><code>capture_shard</code></a>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/2fee249fb66c905eeff616c1db354c106ada1f7d/nemo_rl/data_plane/nixl_storage_unit.py#L1079"><code>capture_shard</code></a>
 (hold, inside the pause),
-<a href="https://github.com/NVIDIA-NeMo/RL/blob/7796940e7963fdd09f3cd11ce9dbfa3f8a745753/nemo_rl/data_plane/nixl_storage_unit.py#L954"><code>persist_shard</code></a>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/2fee249fb66c905eeff616c1db354c106ada1f7d/nemo_rl/data_plane/nixl_storage_unit.py#L1089"><code>persist_shard</code></a>
 (write, after) and
-<a href="https://github.com/NVIDIA-NeMo/RL/blob/7796940e7963fdd09f3cd11ce9dbfa3f8a745753/nemo_rl/data_plane/nixl_storage_unit.py#L968"><code>release_shard</code></a>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/2fee249fb66c905eeff616c1db354c106ada1f7d/nemo_rl/data_plane/nixl_storage_unit.py#L1103"><code>release_shard</code></a>
 (drop the holds). A hold copies nothing: it only stops the unit from freeing that blob's memory.</p>
 
 <h2>Same unit, same two blobs, two schedules</h2>
@@ -126,11 +126,11 @@ method into three parts and calls them at different times:
   <rect class="lockedge" x="14" y="34" width="640" height="88"/>
   <text class="org" x="22" y="50">training paused for the whole save</text>
   <rect class="box" x="26" y="58" width="196" height="56" rx="6"/>
-  <a href="https://github.com/NVIDIA-NeMo/RL/blob/7796940e7963fdd09f3cd11ce9dbfa3f8a745753/nemo_rl/data_plane/nixl_storage_unit.py#L977"><text x="34" y="76">_take_holds()</text></a>
+  <a href="https://github.com/NVIDIA-NeMo/RL/blob/2fee249fb66c905eeff616c1db354c106ada1f7d/nemo_rl/data_plane/nixl_storage_unit.py#L1112"><text x="34" y="76">_take_holds()</text></a>
   <text class="lbl" x="34" y="94">held: a(refs 1), b(refs 1)</text>
   <text class="lbl" x="34" y="108">live: a→97@x, b→98@x</text>
   <rect class="box" x="234" y="58" width="270" height="56" rx="6"/>
-  <a href="https://github.com/NVIDIA-NeMo/RL/blob/7796940e7963fdd09f3cd11ce9dbfa3f8a745753/nemo_rl/data_plane/nixl_storage_unit.py#L1002"><text x="242" y="76">_write_shard()</text></a>
+  <a href="https://github.com/NVIDIA-NeMo/RL/blob/2fee249fb66c905eeff616c1db354c106ada1f7d/nemo_rl/data_plane/nixl_storage_unit.py#L1144"><text x="242" y="76">_write_shard()</text></a>
   <text class="lbl" x="242" y="94">unit-0.shard  8192 bytes</text>
   <text class="lbl" x="242" y="108">.index a:[0,4096,1,[97@x]] b:[…]</text>
   <rect class="box" x="516" y="58" width="130" height="56" rx="6"/>
@@ -144,16 +144,16 @@ method into three parts and calls them at different times:
   <rect class="lockedge" x="14" y="180" width="210" height="88"/>
   <text class="org" x="22" y="196">paused</text>
   <rect class="box" x="26" y="204" width="196" height="56" rx="6"/>
-  <a href="https://github.com/NVIDIA-NeMo/RL/blob/7796940e7963fdd09f3cd11ce9dbfa3f8a745753/nemo_rl/data_plane/nixl_storage_unit.py#L944"><text x="34" y="222">capture_shard("t")</text></a>
+  <a href="https://github.com/NVIDIA-NeMo/RL/blob/2fee249fb66c905eeff616c1db354c106ada1f7d/nemo_rl/data_plane/nixl_storage_unit.py#L1079"><text x="34" y="222">capture_shard("t")</text></a>
   <text class="lbl" x="34" y="240">held: a(refs 1), b(refs 1)</text>
   <text class="lbl" x="34" y="254">live: a→97@x, b→98@x</text>
   <text class="note" x="236" y="196">training resumes; new key c (0xCC) is put</text>
   <rect class="box" x="234" y="204" width="270" height="56" rx="6"/>
-  <a href="https://github.com/NVIDIA-NeMo/RL/blob/7796940e7963fdd09f3cd11ce9dbfa3f8a745753/nemo_rl/data_plane/nixl_storage_unit.py#L954"><text x="242" y="222">persist_shard("t") → _write_shard</text></a>
+  <a href="https://github.com/NVIDIA-NeMo/RL/blob/2fee249fb66c905eeff616c1db354c106ada1f7d/nemo_rl/data_plane/nixl_storage_unit.py#L1089"><text x="242" y="222">persist_shard("t") → _write_shard</text></a>
   <text class="lbl" x="242" y="240">{nblobs: 2, nbytes: 8192}</text>
   <text class="lbl" x="242" y="254">.index a:[0,4096,1,[97@x]] b:[…]</text>
   <rect class="box" x="516" y="204" width="130" height="56" rx="6"/>
-  <a href="https://github.com/NVIDIA-NeMo/RL/blob/7796940e7963fdd09f3cd11ce9dbfa3f8a745753/nemo_rl/data_plane/nixl_storage_unit.py#L968"><text x="524" y="222">release_shard</text></a>
+  <a href="https://github.com/NVIDIA-NeMo/RL/blob/2fee249fb66c905eeff616c1db354c106ada1f7d/nemo_rl/data_plane/nixl_storage_unit.py#L1103"><text x="524" y="222">release_shard</text></a>
   <text class="lbl" x="524" y="240">holds a:0 b:0</text>
   <text class="note" x="664" y="206">PR's 4 GiB run:</text>
   <text class="lbl" x="664" y="224">pause 0.013 s</text>
@@ -172,11 +172,11 @@ method into three parts and calls them at different times:
 
 <h2>Where the two modes meet, and what still differs</h2>
 <p>Both modes call the same
-<a href="https://github.com/NVIDIA-NeMo/RL/blob/7796940e7963fdd09f3cd11ce9dbfa3f8a745753/nemo_rl/data_plane/nixl_storage_unit.py#L1002"><code>_write_shard</code></a>,
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/2fee249fb66c905eeff616c1db354c106ada1f7d/nemo_rl/data_plane/nixl_storage_unit.py#L1144"><code>_write_shard</code></a>,
 so they write the same <code>unit-&lt;id&gt;.shard</code> and <code>.shard.index</code> files, and one
-<a href="https://github.com/NVIDIA-NeMo/RL/blob/7796940e7963fdd09f3cd11ce9dbfa3f8a745753/nemo_rl/data_plane/adapters/tq_nixl_checkpoint.py#L221"><code>load_storage_checkpoint</code></a>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/2fee249fb66c905eeff616c1db354c106ada1f7d/nemo_rl/data_plane/adapters/tq_nixl_checkpoint.py#L221"><code>load_storage_checkpoint</code></a>
 reads both. On the driver, the new
-<a href="https://github.com/NVIDIA-NeMo/RL/blob/7796940e7963fdd09f3cd11ce9dbfa3f8a745753/nemo_rl/data_plane/adapters/tq_checkpoint_base.py#L105"><code>RayCheckpointCapture</code></a>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/2fee249fb66c905eeff616c1db354c106ada1f7d/nemo_rl/data_plane/adapters/tq_checkpoint_base.py#L105"><code>RayCheckpointCapture</code></a>
 base runs persist and release the same way for nixl and for SimpleStorage. Only the unit lookup and the method names differ.
 What still differs is what happens when a captured key changes before release:</p>
 <table>
@@ -188,9 +188,9 @@ What still differs is what happens when a captured key changes before release:</
 
 <div class="hl"><b>So what.</b> The new mode keeps the file format and the restore path. It cuts the pause from
 the full write time to the time it takes to hold every blob (0.54 s → 0.013 s at 4 GiB in the PR's run). The one real
-difference from SimpleStorage is the last row. Today's <code>main</code> already
+difference from SimpleStorage is the last row. <code>main</code> already
 <a href="https://github.com/NVIDIA-NeMo/RL/blob/02eb4d9335f596a105557e9b7547965ada6f8213/nemo_rl/algorithms/rollout_checkpointing/snapshots.py#L1023">calls persist after the barrier opens</a>,
-while training is clearing rows, so that row decides whether a rebased run survives:
+while training is clearing rows, so that row decides whether such a run survives:
 <a href="https://macandro96.github.io/gh-pages-poc/amahishi/pr-5255-clear-during-persist.html">page 2</a>.</div>
 <!--CREF1-->
 

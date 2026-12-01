@@ -81,10 +81,9 @@ svg a text{text-decoration:underline;fill:var(--accent);font:11px ui-monospace,M
   document.readyState!=='loading'?wire():document.addEventListener('DOMContentLoaded',wire);})();</script>
 <div class="wrap">
 
-<h1>Why a training step's clear during the nixl persist would stop the run once this PR is rebased</h1>
+<h1>Why a training step's clear during the nixl persist stops a single-controller run</h1>
 <p class="sub"><a href="https://github.com/NVIDIA-NeMo/RL/pull/5255">NVIDIA-NeMo/RL #5255</a>. PR code is pinned at the head
-<code>7796940</code>; the caller is pinned at today's <code>main</code> <code>02eb4d9</code>, where the PR has to land (it
-currently conflicts with it).</p>
+<code>2fee249</code>; the caller is pinned at <code>main</code> <code>02eb4d9</code>, which the PR is rebased on.</p>
 
 <div class="status">
 <dl>
@@ -95,8 +94,8 @@ currently conflicts with it).</p>
   <dd>Adds the nixl capture with a new rule: the caller must not clear or update a captured key until
   <code>release()</code>. <code>persist</code> raises if one was.</dd>
   <dt>Status</dt>
-  <dd><span class="verdict open">Open — not fixed in this PR.</span> It shows up after the rebase, when
-  <code>main</code>'s single-controller snapshots start calling the nixl capture. It is raised in the review
+  <dd><span class="verdict open">Open — not fixed in this PR.</span> <code>main</code>'s single-controller
+  rollout snapshots call this capture as soon as <code>data_plane.nixl.async_checkpoint</code> is on. It is raised in the review
   (comment C1). The fix below is proposed, not in the PR.</dd>
 </dl>
 </div>
@@ -108,7 +107,7 @@ currently conflicts with it).</p>
 <p class="chainnote">Two pages on this PR, one question each. This one: what happens when training clears a captured row before release.</p>
 
 <p>The interface that both backends implement already makes a promise
-(<a href="https://github.com/NVIDIA-NeMo/RL/blob/7796940e7963fdd09f3cd11ce9dbfa3f8a745753/nemo_rl/data_plane/checkpoint.py#L16-L18">checkpoint.py</a>):</p>
+(<a href="https://github.com/NVIDIA-NeMo/RL/blob/2fee249fb66c905eeff616c1db354c106ada1f7d/nemo_rl/data_plane/checkpoint.py#L16-L18">checkpoint.py</a>):</p>
 <blockquote>Once it returns, the handle owns a stable view independent of live clears/replacements. Persistence may run after that barrier opens.</blockquote>
 <p><code>main</code>'s caller relies on it. The rollout snapshot
 <a href="https://github.com/NVIDIA-NeMo/RL/blob/02eb4d9335f596a105557e9b7547965ada6f8213/nemo_rl/algorithms/rollout_checkpointing/snapshots.py#L903">holds its save lock</a>
@@ -136,14 +135,14 @@ says this on purpose: the files are written "after commits resume".</p>
   <text class="note" x="318" y="232">barrier open: clears and puts run</text>
 
   <rect class="box" x="124" y="22" width="178" height="62" rx="6"/>
-  <a href="https://github.com/NVIDIA-NeMo/RL/blob/7796940e7963fdd09f3cd11ce9dbfa3f8a745753/nemo_rl/data_plane/nixl_storage_unit.py#L944"><text x="132" y="40">capture_shard("t")</text></a>
+  <a href="https://github.com/NVIDIA-NeMo/RL/blob/2fee249fb66c905eeff616c1db354c106ada1f7d/nemo_rl/data_plane/nixl_storage_unit.py#L1079"><text x="132" y="40">capture_shard("t")</text></a>
   <text class="lbl" x="132" y="58">held a: 0xAA → 97@x</text>
   <text class="lbl" x="132" y="74">held b: 0xBB → 98@x</text>
 
   <rect class="bad" x="420" y="22" width="300" height="62" rx="6"/>
   <a href="https://github.com/NVIDIA-NeMo/RL/blob/02eb4d9335f596a105557e9b7547965ada6f8213/nemo_rl/algorithms/rollout_checkpointing/snapshots.py#L1023"><text x="428" y="40">captured.persist() → persist_shard</text></a>
   <text class="lbl" x="428" y="58">file: a=0xAA[97@x], b=0xBB[98@x]  ✓</text>
-  <a href="https://github.com/NVIDIA-NeMo/RL/blob/7796940e7963fdd09f3cd11ce9dbfa3f8a745753/nemo_rl/data_plane/nixl_storage_unit.py#L960-L965"><text x="428" y="76">then: _cut_disturbed → raise RuntimeError</text></a>
+  <a href="https://github.com/NVIDIA-NeMo/RL/blob/2fee249fb66c905eeff616c1db354c106ada1f7d/nemo_rl/data_plane/nixl_storage_unit.py#L1095-L1100"><text x="428" y="76">then: _cut_disturbed → raise RuntimeError</text></a>
 
   <rect class="box" x="320" y="140" width="220" height="62" rx="6"/>
   <a href="https://github.com/NVIDIA-NeMo/RL/blob/02eb4d9335f596a105557e9b7547965ada6f8213/nemo_rl/algorithms/single_controller.py#L3610-L3613"><text x="328" y="158">mutation("sample_clears")</text></a>
@@ -151,7 +150,7 @@ says this on purpose: the files are written "after commits resume".</p>
   <text class="lbl" x="328" y="192">put c: 0xCC (new key)</text>
 
   <rect class="bad" x="560" y="140" width="190" height="62" rx="6"/>
-  <a href="https://github.com/NVIDIA-NeMo/RL/blob/7796940e7963fdd09f3cd11ce9dbfa3f8a745753/nemo_rl/data_plane/nixl_storage_unit.py#L714-L715"><text x="568" y="158">_unref("b")</text></a>
+  <a href="https://github.com/NVIDIA-NeMo/RL/blob/2fee249fb66c905eeff616c1db354c106ada1f7d/nemo_rl/data_plane/nixl_storage_unit.py#L844-L845"><text x="568" y="158">_unref("b")</text></a>
   <text class="lbl" x="568" y="176">b held → bytes kept</text>
   <text class="lbl" x="568" y="192">_cut_disturbed = True</text>
   <path class="arw" d="M540 171 L556 171"/>
@@ -172,18 +171,18 @@ says this on purpose: the files are written "after commits resume".</p>
 </svg>
 
 <p>The hold already does the protecting. A cleared blob that is still held
-<a href="https://github.com/NVIDIA-NeMo/RL/blob/7796940e7963fdd09f3cd11ce9dbfa3f8a745753/nemo_rl/data_plane/nixl_storage_unit.py#L724-L728">waits for release before it is freed</a>,
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/2fee249fb66c905eeff616c1db354c106ada1f7d/nemo_rl/data_plane/nixl_storage_unit.py#L854-L858">waits for release before it is freed</a>,
 blobs are never rewritten in place, and the keys to save were fixed at capture. So the raise turns a correct checkpoint
 into a stopped run. <code>RuntimeError</code> is not a
 <code>TimeoutError</code> or <code>OSError</code>, so the snapshot code does not retry it.</p>
 
 <h2>What would fix it — proposed, not in the PR</h2>
 <p class="where"><b>Where the fix lands: RL only, the PR's own files.</b> Nothing below is implemented.
-<a href="https://github.com/NVIDIA-NeMo/RL/blob/7796940e7963fdd09f3cd11ce9dbfa3f8a745753/nemo_rl/data_plane/nixl_storage_unit.py"><code>nixl_storage_unit.py</code></a>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/2fee249fb66c905eeff616c1db354c106ada1f7d/nemo_rl/data_plane/nixl_storage_unit.py"><code>nixl_storage_unit.py</code></a>
 drops the rule and keeps a held blob's file open; the README, the
 <code>capture_nixl_checkpoint</code> docstring and three tests that assert the raise change with it.
 <b>No change to <code>main</code>'s caller:</b> it already does what the interface allows.</p>
-<pre class="diff"><span class="hunk">@@ nixl_storage_unit.py L954-L966 · persist_shard</span>
+<pre class="diff"><span class="hunk">@@ nixl_storage_unit.py L1089-L1101 · persist_shard</span>
          nblobs, pos = self._write_shard(path, held, live)
 <span class="del">-        with self._mu:
 -            if self._cut_disturbed:
@@ -193,25 +192,30 @@ drops the rule and keeps a held blob's file open; the README, the
 -                    "capture is retained"
 -                )
 </span>         return {"nblobs": nblobs, "nbytes": pos}
-<span class="hunk">@@ nixl_storage_unit.py L714-L715 · _unref</span>
+<span class="hunk">@@ nixl_storage_unit.py L844-L845 · _unref</span>
 <span class="del">-        if rec.holds and self._captures:  # an update or clear of a key in the cut
 -            self._cut_disturbed = True
 </span>         rec.refs -= 1
-<span class="hunk">@@ nixl_storage_unit.py L529-L547 · _stage (code from before this PR)</span>
-             if gone or not ok:
+<span class="hunk">@@ nixl_storage_unit.py L651-L670 · _stage (code from before this PR)</span>
+             gone = self.blobs.get(b) is not rec
+<span class="add">+            # A capture that still holds a gone blob keeps its file: _dispose closes it.
++            close = gone and not rec.holds
+</span>             if gone or not ok:
                  self._drop_staged(b, rec, now, now)
 <span class="del">-                if gone:
-</span><span class="add">+                # A held blob's file stays open; _dispose closes it after release.
-+                if gone and not rec.holds:
+</span><span class="add">+                if close:
 </span>                     rec.disk = None
+<span class="del">-                else:
+</span><span class="add">+                elif not gone:
+</span>                     # The file may be fine: keep it and tell the next resolve once.
          …
 <span class="del">-        if gone:
-</span><span class="add">+        if gone and not rec.holds:
+</span><span class="add">+        if close:
 </span>             _close(fd)</pre>
 <p>Plus: delete the <code>_cut_disturbed</code> field and its two resets
-(<a href="https://github.com/NVIDIA-NeMo/RL/blob/7796940e7963fdd09f3cd11ce9dbfa3f8a745753/nemo_rl/data_plane/nixl_storage_unit.py#L238">L238</a>,
-<a href="https://github.com/NVIDIA-NeMo/RL/blob/7796940e7963fdd09f3cd11ce9dbfa3f8a745753/nemo_rl/data_plane/nixl_storage_unit.py#L952">L952</a>,
-<a href="https://github.com/NVIDIA-NeMo/RL/blob/7796940e7963fdd09f3cd11ce9dbfa3f8a745753/nemo_rl/data_plane/nixl_storage_unit.py#L975">L975</a>).
+(<a href="https://github.com/NVIDIA-NeMo/RL/blob/2fee249fb66c905eeff616c1db354c106ada1f7d/nemo_rl/data_plane/nixl_storage_unit.py#L282">L282</a>,
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/2fee249fb66c905eeff616c1db354c106ada1f7d/nemo_rl/data_plane/nixl_storage_unit.py#L1087">L1087</a>,
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/2fee249fb66c905eeff616c1db354c106ada1f7d/nemo_rl/data_plane/nixl_storage_unit.py#L1110">L1110</a>).
 The <code>_stage</code> change matters because, without it, a clear that lands while a held SSD blob is being staged closes
 its file, and the write fails with "released during save_shard". In the review's scratch run of these changes, a clear, an
 overwrite, and a clear of an SSD blob during a stage all persisted, and a fresh unit restored the exact cut. Two other
@@ -219,7 +223,7 @@ fixes were rejected: making the error retryable (every snapshot that overlaps a 
 snapshot at each step end (every step waits for the whole persist).</p>
 <!--CREF2-->
 
-<div class="warn"><b>So what.</b> With <code>data_plane.nixl.async_checkpoint: true</code> on a rebased branch, the first
+<div class="warn"><b>So what.</b> With <code>data_plane.nixl.async_checkpoint: true</code>, the first
 rollout snapshot whose persist overlaps a GRPO step end stops the run, and the checkpoint it was writing was correct.
 Behave like SimpleStorage instead: let training clear and update during persist, and let the holds keep the captured
 bytes until release.</div>
