@@ -211,14 +211,20 @@ drops the rule and keeps a held blob's file open; the README, the
          …
 <span class="del">-        if gone:
 </span><span class="add">+        if close:
-</span>             _close(fd)</pre>
+</span>             _close(fd)
+<span class="hunk">@@ nixl_storage_unit.py L1168-L1169 · _write_shard</span>
+<span class="del">-                        live_io_copy = rec.disk is None and self.blobs.get(b) is rec
+-                        io_off = rec.staged_off if live_io_copy else None
+</span><span class="add">+                        # Held, so _spill keeps the IO region even after a clear.
++                        io_off = rec.staged_off if rec.disk is None else None
+</span>                         fd = None if rec.disk is None else os.dup(rec.disk)</pre>
 <p>Plus: delete the <code>_cut_disturbed</code> field and its two resets
 (<a href="https://github.com/NVIDIA-NeMo/RL/blob/2fee249fb66c905eeff616c1db354c106ada1f7d/nemo_rl/data_plane/nixl_storage_unit.py#L282">L282</a>,
 <a href="https://github.com/NVIDIA-NeMo/RL/blob/2fee249fb66c905eeff616c1db354c106ada1f7d/nemo_rl/data_plane/nixl_storage_unit.py#L1087">L1087</a>,
 <a href="https://github.com/NVIDIA-NeMo/RL/blob/2fee249fb66c905eeff616c1db354c106ada1f7d/nemo_rl/data_plane/nixl_storage_unit.py#L1110">L1110</a>).
-The <code>_stage</code> change matters because, without it, a clear that lands while a held SSD blob is being staged closes
-its file, and the write fails with "released during save_shard". In the review's scratch run of these changes, a clear, an
-overwrite, and a clear of an SSD blob during a stage all persisted, and a fresh unit restored the exact cut. Two other
+The last two hunks keep a cleared but held blob readable. Without them, a clear that lands while a held SSD blob is being
+staged, or before an acknowledged spill's file is written, makes the write fail with "released during save_shard". In the review's scratch run of these changes, a clear, an
+overwrite, a clear of an SSD blob during a stage, and a clear of a spill whose file was not written yet all persisted, and a fresh unit restored the exact cut. Two other
 fixes were rejected: making the error retryable (every snapshot that overlaps a step end still fails) and draining the
 snapshot at each step end (every step waits for the whole persist).</p>
 <!--CREF2-->
