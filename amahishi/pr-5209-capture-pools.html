@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NVIDIA-NeMo/RL #5209 — where token-capture reads and writes run, before and after</title>
+<style>
+:root{--bg:#0d1117;--surface:#161b22;--surface2:#1c2128;--border:#30363d;--text:#e6edf3;--dim:#8b949e;
+  --accent:#58a6ff;--green:#3fb950;--red:#f85149;--orange:#d29922}
+:root[data-theme="light"]{--bg:#ffffff;--surface:#f6f8fa;--surface2:#eaeef2;--border:#d0d7de;--text:#1f2328;
+  --dim:#59636e;--accent:#0969da;--green:#1a7f37;--red:#cf222e;--orange:#9a6700}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+  font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:28px 16px 70px}
+h1{font-size:22px;margin:0 0 8px;line-height:1.3}
+h2{font-size:18px;margin:30px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+code{background:var(--surface2);padding:1.5px 5px;border-radius:5px;font:13px ui-monospace,SFMono-Regular,Menlo,monospace}
+.sub{color:var(--dim);font-size:13.5px;margin:0 0 12px}
+#theme-toggle{position:fixed;top:14px;right:16px;z-index:200;background:var(--surface);
+  border:1px solid var(--border);color:var(--text);border-radius:20px;padding:6px 12px;
+  font:13px/1 ui-monospace,Menlo,monospace;cursor:pointer}
+.status{border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:2px 16px 10px;margin:0 0 14px}
+.status dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:12px 0 0}
+.status dt{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;padding-top:2px}
+.status dd{margin:0;font-size:14px}
+.verdict{font-weight:700}
+.verdict.open{color:var(--orange)}
+.bg{border-left:4px solid var(--dim);background:var(--surface);padding:8px 14px;margin:0 0 14px;font-size:14px}
+.tip{border-bottom:1px dotted var(--dim);cursor:help;position:relative;outline:none}
+.tip:hover::after,.tip:focus::after{content:attr(data-tip);position:absolute;left:0;top:1.7em;z-index:60;
+  width:max-content;max-width:min(340px,80vw);white-space:normal;background:var(--surface2);color:var(--text);
+  border:1px solid var(--border);border-radius:6px;padding:7px 10px;font:13px/1.45 -apple-system,sans-serif;
+  font-weight:400;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+.hl{border-left:3px solid var(--accent);background:var(--surface);padding:12px 16px;margin:16px 0;border-radius:0 8px 8px 0}
+.warn{border-left:3px solid var(--orange);background:var(--surface);padding:12px 16px;margin:16px 0;border-radius:0 8px 8px 0}
+table{border-collapse:collapse;width:100%;font-size:13.5px;margin:10px 0}
+th,td{border:1px solid var(--border);padding:6px 9px;text-align:left;vertical-align:top}
+th{background:var(--surface);font-weight:600}
+td.bad{color:var(--red)} td.good{color:var(--green)}
+.cref{margin:6px 0 0;font-size:13px}
+.cref a{display:inline-block;padding:4px 10px;border:1px solid var(--border);border-radius:16px;background:var(--surface);
+  font:12.5px ui-monospace,Menlo,monospace;margin:2px 4px 2px 0}
+.cref a:hover{background:var(--surface2);text-decoration:none}
+.tw{overflow-x:auto}
+svg{max-width:100%;height:auto;display:block;margin:14px 0}
+svg .box{fill:var(--surface);stroke:var(--border);stroke-width:1.3}
+svg .slot{fill:var(--surface2);stroke:var(--border);stroke-width:1}
+svg .idle{fill:none;stroke:var(--border);stroke-width:1;stroke-dasharray:4 3}
+svg .w{fill:var(--orange);opacity:.22;stroke:var(--orange);stroke-width:1}
+svg .r{fill:var(--green);opacity:.22;stroke:var(--green);stroke-width:1}
+svg .rw{fill:var(--red);opacity:.22;stroke:var(--red);stroke-width:1.4}
+svg .lbl{fill:var(--text);font:11.5px ui-monospace,Menlo,monospace}
+svg .txt{fill:var(--text);font:12px -apple-system,sans-serif}
+svg .note{fill:var(--dim);font:11px -apple-system,sans-serif}
+svg .hdr{fill:var(--accent);font:bold 13px -apple-system,sans-serif}
+svg .bad{fill:var(--red);font:bold 12px -apple-system,sans-serif}
+svg .good{fill:var(--green);font:bold 12px -apple-system,sans-serif}
+svg .arrow{stroke:var(--dim);stroke-width:1.5;fill:none;marker-end:url(#ah)}
+svg .ahead{fill:var(--dim)}
+svg a text{text-decoration:underline}
+</style>
+<script>(function(){try{if(localStorage.getItem('gh-pages-theme')==='light')
+  document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
+</head>
+<body>
+<button id="theme-toggle" aria-label="Toggle light/dark theme">🌙 dark</button>
+<script>(function(){var r=document.documentElement,K='gh-pages-theme';
+  function lbl(){var b=document.getElementById('theme-toggle');if(b)b.textContent=r.getAttribute('data-theme')==='light'?'☀ light':'🌙 dark';}
+  function wire(){var b=document.getElementById('theme-toggle');if(!b)return;
+    b.onclick=function(){if(r.getAttribute('data-theme')==='light'){r.removeAttribute('data-theme');try{localStorage.setItem(K,'dark')}catch(e){}}
+      else{r.setAttribute('data-theme','light');try{localStorage.setItem(K,'light')}catch(e){}}lbl();};lbl();}
+  document.readyState!=='loading'?wire():document.addEventListener('DOMContentLoaded',wire);})();</script>
+<div class="wrap">
+
+<h1>Where token-capture reads and writes run in the generation actor, before and after this PR</h1>
+<p class="sub"><a href="https://github.com/NVIDIA-NeMo/RL/pull/5209">NVIDIA-NeMo/RL #5209</a> · all links pinned to head <code>fe7825a</code> (removed lines: base <code>bcb7c90</code>)</p>
+
+<div class="status">
+<dl>
+  <dt>Before</dt>
+  <dd>Every blocking capture step used <code>asyncio.to_thread</code>, so they all shared one pool of threads. Saving finished calls and reading the start of new turns queued behind each other.</dd>
+  <dt>This PR</dt>
+  <dd>Gives reads and writes their own thread pools (always on with token capture). Adds three opt-in settings for the actor's thread switching and garbage collection (all off by default).</dd>
+  <dt>Status</dt>
+  <dd><span class="verdict open">Open PR, under review.</span> The design holds up in review. Open asks: one more measurement (this PR alone, settings off), a test that pins which pool the prefix read uses, and a rebase onto main.</dd>
+</dl>
+</div>
+
+<div class="bg"><b>Background.</b> With <span class="tip" tabindex="0" data-tip="RL records the exact token ids each model call used, so training sees the same tokens the model generated.">token capture</span> on, each model call in the async vLLM actor does blocking work against <span class="tip" tabindex="0" data-tip="TransferQueue (TQ): the store where RL stages captured tokens between generation and training.">TQ</span>: before generating, a new turn <b>reads</b> the tokens of the turns before it; after generating, the call <b>writes</b> its own tokens (staging). These calls block, so they run on threads, not on the actor's event loop. Dotted words have a short explanation: hover or tap them.</div>
+
+<p>The figure uses one tiny moment: <b>5</b> calls have just finished and must be staged, and <b>1</b> new turn arrives and must read its prefix. Pools are drawn with 3 threads each; the real sizes are in the labels.</p>
+
+<div class="tw">
+<svg viewBox="0 0 940 470" role="img" aria-label="Before: one shared pool, the read waits behind writes. After: separate read and write pools, the read starts at once.">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="ahead" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<!-- legend -->
+<rect class="w" x="560" y="8" width="14" height="12"/><text class="note" x="579" y="18">staging write</text>
+<rect class="r" x="668" y="8" width="14" height="12"/><text class="note" x="687" y="18">read, runs at once</text>
+<rect class="rw" x="800" y="8" width="14" height="12"/><text class="note" x="819" y="18">read, waiting</text>
+
+<!-- BEFORE -->
+<text class="hdr" x="16" y="22">Before: one shared pool</text>
+<rect class="box" x="16" y="34" width="232" height="160" rx="8"/>
+<text class="txt" x="28" y="56" font-weight="bold">actor event loop</text>
+<text class="lbl" x="28" y="82">5 calls done → write</text>
+<text class="lbl" x="28" y="104">1 new turn → read</text>
+<text class="lbl" x="28" y="126">media check, every</text>
+<text class="lbl" x="28" y="142">call → thread hop</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/bcb7c90e871ce520988ca31662a28b3f1932b757/nemo_rl/models/generation/vllm/prompt_and_capture.py#L555"><text class="note" x="28" y="178">asyncio.to_thread (base L555)</text></a>
+<path class="arrow" d="M250,114 L326,114"/>
+<rect class="box" x="330" y="34" width="330" height="160" rx="8"/>
+<text class="txt" x="342" y="56" font-weight="bold">default executor (shared)</text>
+<text class="note" x="342" y="72">min(32, CPUs+4) threads · drawn as 3</text>
+<rect class="w" x="342" y="84" width="120" height="24" rx="4"/><text class="lbl" x="352" y="101">write</text>
+<rect class="w" x="342" y="114" width="120" height="24" rx="4"/><text class="lbl" x="352" y="131">write</text>
+<rect class="w" x="342" y="144" width="120" height="24" rx="4"/><text class="lbl" x="352" y="161">write</text>
+<text class="note" x="480" y="98">queue, in order:</text>
+<rect class="w" x="480" y="106" width="52" height="22" rx="4"/><text class="lbl" x="488" y="122">write</text>
+<rect class="w" x="538" y="106" width="52" height="22" rx="4"/><text class="lbl" x="546" y="122">write</text>
+<rect class="rw" x="596" y="106" width="52" height="22" rx="4"/><text class="lbl" x="606" y="122">read</text>
+<text class="note" x="480" y="150">the read waits for</text>
+<text class="note" x="480" y="164">2 writes ahead of it</text>
+<rect class="box" x="680" y="34" width="244" height="160" rx="8"/>
+<text class="bad" x="692" y="58">New turns stall</text>
+<text class="txt" x="692" y="82">The new turn cannot start</text>
+<text class="txt" x="692" y="100">generating until its read</text>
+<text class="txt" x="692" y="118">runs, and the read sits</text>
+<text class="txt" x="692" y="136">behind staging writes.</text>
+<text class="note" x="692" y="166">Measured: template + tokenize</text>
+<text class="note" x="692" y="182">63.9 s per call (vLLM 0.29 run)</text>
+
+<!-- AFTER -->
+<text class="hdr" x="16" y="234">After: a read pool and a write pool</text>
+<rect class="box" x="16" y="246" width="232" height="210" rx="8"/>
+<text class="txt" x="28" y="268" font-weight="bold">actor event loop</text>
+<text class="lbl" x="28" y="294">1 new turn → read</text>
+<text class="lbl" x="28" y="330">5 calls done → write</text>
+<text class="lbl" x="28" y="372">media check: inline</text>
+<text class="lbl" x="28" y="388">when media capture</text>
+<text class="lbl" x="28" y="404">is off (no TQ read)</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/fe7825a19622a9e0ed7a3bd0f10c2a035dcb8090/nemo_rl/models/generation/vllm/vllm_worker_async.py#L1498-L1513"><text class="note" x="28" y="440">_capture_request_media_async</text></a>
+<path class="arrow" d="M250,290 L326,290"/>
+<path class="arrow" d="M250,326 C290,326 290,380 326,380"/>
+<rect class="box" x="330" y="246" width="330" height="88" rx="8"/>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/fe7825a19622a9e0ed7a3bd0f10c2a035dcb8090/nemo_rl/models/generation/vllm/vllm_worker_async.py#L531-L533"><text class="txt" x="342" y="266" font-weight="bold">read pool · 64 threads</text></a>
+<rect class="r" x="342" y="278" width="96" height="24" rx="4"/><text class="lbl" x="352" y="295">read</text>
+<rect class="idle" x="446" y="278" width="96" height="24" rx="4"/>
+<rect class="idle" x="550" y="278" width="96" height="24" rx="4"/>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/fe7825a19622a9e0ed7a3bd0f10c2a035dcb8090/nemo_rl/models/generation/vllm/chat_server.py#L384-L386"><text class="note" x="342" y="322">prefix read: chat_server.py L384</text></a>
+<rect class="box" x="330" y="346" width="330" height="110" rx="8"/>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/fe7825a19622a9e0ed7a3bd0f10c2a035dcb8090/nemo_rl/models/generation/vllm/vllm_worker_async.py#L534-L536"><text class="txt" x="342" y="366" font-weight="bold">write pool · 32 threads</text></a>
+<rect class="w" x="342" y="378" width="96" height="24" rx="4"/><text class="lbl" x="352" y="395">write</text>
+<rect class="w" x="446" y="378" width="96" height="24" rx="4"/><text class="lbl" x="456" y="395">write</text>
+<rect class="w" x="550" y="378" width="96" height="24" rx="4"/><text class="lbl" x="560" y="395">write</text>
+<text class="note" x="342" y="422">queue: write, write (only writes wait here)</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/fe7825a19622a9e0ed7a3bd0f10c2a035dcb8090/nemo_rl/models/generation/vllm/prompt_and_capture.py#L558-L560"><text class="note" x="342" y="442">staging: prompt_and_capture.py L558</text></a>
+<path class="arrow" d="M662,400 L676,400"/>
+<rect class="box" x="680" y="246" width="244" height="210" rx="8"/>
+<text class="good" x="692" y="270">Read starts at once</text>
+<text class="txt" x="692" y="294">But every TQ put still runs</text>
+<text class="txt" x="692" y="312">on one client thread per</text>
+<a href="https://github.com/Ascend/TransferQueue/blob/05d4cc3377bee9b0f2897bbb90914ee20c0aea39/transfer_queue/client.py#L1265-L1268"><text class="txt" x="692" y="330">process (TQ client.py L1266)</text></a>
+<text class="txt" x="692" y="348">and waits for the GIL. So</text>
+<text class="txt" x="692" y="366">writes stay slow until the</text>
+<text class="txt" x="692" y="384">opt-in settings below are on.</text>
+<text class="note" x="692" y="414">Measured: staging wait 302 s →</text>
+<text class="note" x="692" y="430">567 s with pools alone, 1.1 s</text>
+<text class="note" x="692" y="446">with all changes (vLLM 0.29)</text>
+</svg>
+</div>
+
+<h2>What moved, line by line</h2>
+<table>
+<tr><th>Blocking step</th><th>Before (base)</th><th>After (this PR)</th></tr>
+<tr><td>New turn reads its prefix</td><td><a href="https://github.com/NVIDIA-NeMo/RL/blob/bcb7c90e871ce520988ca31662a28b3f1932b757/nemo_rl/models/generation/vllm/prompt_and_capture.py#L382"><code>asyncio.to_thread</code></a>, shared pool</td><td class="good"><a href="https://github.com/NVIDIA-NeMo/RL/blob/fe7825a19622a9e0ed7a3bd0f10c2a035dcb8090/nemo_rl/models/generation/vllm/prompt_and_capture.py#L385"><code>run_blocking</code></a> = read pool, passed in by <a href="https://github.com/NVIDIA-NeMo/RL/blob/fe7825a19622a9e0ed7a3bd0f10c2a035dcb8090/nemo_rl/models/generation/vllm/chat_server.py#L384-L386">chat_server.py</a></td></tr>
+<tr><td>Media check</td><td><a href="https://github.com/NVIDIA-NeMo/RL/blob/bcb7c90e871ce520988ca31662a28b3f1932b757/nemo_rl/models/generation/vllm/prompt_and_capture.py#L498"><code>asyncio.to_thread</code></a>, every call</td><td class="good">read pool when media capture is on; inline otherwise (<a href="https://github.com/NVIDIA-NeMo/RL/blob/fe7825a19622a9e0ed7a3bd0f10c2a035dcb8090/nemo_rl/models/generation/vllm/vllm_worker_async.py#L1498-L1513"><code>_capture_request_media_async</code></a>)</td></tr>
+<tr><td>Restored call's media</td><td><a href="https://github.com/NVIDIA-NeMo/RL/blob/bcb7c90e871ce520988ca31662a28b3f1932b757/nemo_rl/models/generation/vllm/prompt_and_capture.py#L508"><code>asyncio.to_thread</code></a></td><td><a href="https://github.com/NVIDIA-NeMo/RL/blob/fe7825a19622a9e0ed7a3bd0f10c2a035dcb8090/nemo_rl/models/generation/vllm/prompt_and_capture.py#L510-L517">read pool</a></td></tr>
+<tr><td>Staging write</td><td><a href="https://github.com/NVIDIA-NeMo/RL/blob/bcb7c90e871ce520988ca31662a28b3f1932b757/nemo_rl/models/generation/vllm/prompt_and_capture.py#L555"><code>asyncio.to_thread</code></a></td><td><a href="https://github.com/NVIDIA-NeMo/RL/blob/fe7825a19622a9e0ed7a3bd0f10c2a035dcb8090/nemo_rl/models/generation/vllm/prompt_and_capture.py#L558-L560">write pool</a></td></tr>
+<tr><td>Abort a capture</td><td colspan="2"><code>asyncio.to_thread</code>, unchanged (<a href="https://github.com/NVIDIA-NeMo/RL/blob/fe7825a19622a9e0ed7a3bd0f10c2a035dcb8090/nemo_rl/models/generation/vllm/prompt_and_capture.py#L239">L239</a>)</td></tr>
+</table>
+<p>All pool calls go through <a href="https://github.com/NVIDIA-NeMo/RL/blob/fe7825a19622a9e0ed7a3bd0f10c2a035dcb8090/nemo_rl/models/generation/vllm/vllm_worker_async.py#L1483-L1496"><code>_run_capture_io</code></a>, which does what <code>asyncio.to_thread</code> did (it copies the caller's context) but on a chosen pool. A worker built without the pools (unit tests) passes <code>None</code> and gets the shared pool, as before.</p>
+<!--CREF_C1-->
+
+<h2>The three opt-in settings</h2>
+<p>vLLM's output loop holds the <span class="tip" tabindex="0" data-tip="Python's global interpreter lock: only one thread runs Python code at a time.">GIL</span> most of the time under a big backlog. A thread that lets go of it for a native call (like TQ's client thread, dozens of times per put) can then wait up to the <span class="tip" tabindex="0" data-tip="How long Python lets one thread run before it asks it to hand over the GIL. Default 5 ms.">switch interval</span> to get it back. These keys are applied after the engine starts, in the actor and in every extra HTTP frontend (<a href="https://github.com/NVIDIA-NeMo/RL/blob/fe7825a19622a9e0ed7a3bd0f10c2a035dcb8090/nemo_rl/models/generation/vllm/vllm_worker_async.py#L145-L155"><code>_apply_engine_start_settings</code></a>, called at <a href="https://github.com/NVIDIA-NeMo/RL/blob/fe7825a19622a9e0ed7a3bd0f10c2a035dcb8090/nemo_rl/models/generation/vllm/vllm_worker_async.py#L699">L699</a> and <a href="https://github.com/NVIDIA-NeMo/RL/blob/fe7825a19622a9e0ed7a3bd0f10c2a035dcb8090/nemo_rl/models/generation/vllm/multi_api.py#L363">multi_api.py L363</a>). All need <code>async_engine: true</code>.</p>
+<table>
+<tr><th><code>vllm_cfg</code> key</th><th>What it does in the actor process</th><th>Default</th><th>Suggested</th></tr>
+<tr><td><code>actor_gil_switch_interval_ms</code></td><td><code>sys.setswitchinterval</code>: a waiting thread gets the GIL back sooner</td><td>null (5 ms)</td><td>0.5</td></tr>
+<tr><td><code>actor_gc_freeze</code></td><td>after startup, <code>gc.collect()</code> then <code>gc.freeze()</code>: long-lived engine objects leave later collections</td><td>false</td><td>true</td></tr>
+<tr><td><code>actor_gc_threshold</code></td><td><code>gc.set_threshold(gen0, gen1, gen2)</code>: collect less often</td><td>null</td><td>[50000, 50, 100]</td></tr>
+</table>
+
+<div class="warn"><b>What the numbers do and do not show.</b> The description's 1.78× faster run (current main, GB200) is this PR <i>plus</i> two other changes together. The only run of the pools alone (older vLLM 0.29, one run each) cut template + tokenize from 63.9 s to 1.2 s per call, but did not finish sooner: 39.0 → 40.7 min to step 6. With all changes on, staging wait fell to 1.1 s. So the end-to-end gain comes from the changes together, and the review asks for the missing row: this PR alone on current main, settings off.
+<!--CREF_C3--></div>
+
+</div>
+</body>
+</html>
