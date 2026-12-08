@@ -182,7 +182,7 @@ svg a text{text-decoration:underline}
 <tr><td>Abort a capture</td><td colspan="2"><code>asyncio.to_thread</code>, unchanged (<a href="https://github.com/NVIDIA-NeMo/RL/blob/fe7825a19622a9e0ed7a3bd0f10c2a035dcb8090/nemo_rl/models/generation/vllm/prompt_and_capture.py#L239">L239</a>)</td></tr>
 </table>
 <p>All pool calls go through <a href="https://github.com/NVIDIA-NeMo/RL/blob/fe7825a19622a9e0ed7a3bd0f10c2a035dcb8090/nemo_rl/models/generation/vllm/vllm_worker_async.py#L1483-L1496"><code>_run_capture_io</code></a>, which does what <code>asyncio.to_thread</code> did (it copies the caller's context) but on a chosen pool. A worker built without the pools (unit tests) passes <code>None</code> and gets the shared pool, as before.</p>
-<!--CREF_C1-->
+<p class="cref">🟡 <a href="https://github.com/NVIDIA-NeMo/RL/pull/5209#discussion_r4834221099">review comment C1 — chat_server.py:384 (test which pool the read uses)</a> <a href="https://github.com/NVIDIA-NeMo/RL/pull/5209#discussion_r4834221106">C2 — vllm_worker_async.py:1491 (optional)</a></p>
 
 <h2>The three opt-in settings</h2>
 <p>vLLM's output loop holds the <span class="tip" tabindex="0" data-tip="Python's global interpreter lock: only one thread runs Python code at a time.">GIL</span> most of the time under a big backlog. A thread that lets go of it for a native call (like TQ's client thread, dozens of times per put) can then wait up to the <span class="tip" tabindex="0" data-tip="How long Python lets one thread run before it asks it to hand over the GIL. Default 5 ms.">switch interval</span> to get it back. These keys are applied after the engine starts, in the actor and in every extra HTTP frontend (<a href="https://github.com/NVIDIA-NeMo/RL/blob/fe7825a19622a9e0ed7a3bd0f10c2a035dcb8090/nemo_rl/models/generation/vllm/vllm_worker_async.py#L145-L155"><code>_apply_engine_start_settings</code></a>, called at <a href="https://github.com/NVIDIA-NeMo/RL/blob/fe7825a19622a9e0ed7a3bd0f10c2a035dcb8090/nemo_rl/models/generation/vllm/vllm_worker_async.py#L699">L699</a> and <a href="https://github.com/NVIDIA-NeMo/RL/blob/fe7825a19622a9e0ed7a3bd0f10c2a035dcb8090/nemo_rl/models/generation/vllm/multi_api.py#L363">multi_api.py L363</a>). All need <code>async_engine: true</code>.</p>
@@ -194,7 +194,7 @@ svg a text{text-decoration:underline}
 </table>
 
 <div class="warn"><b>What the numbers do and do not show.</b> The description's 1.78× faster run (current main, GB200) is this PR <i>plus</i> two other changes together. The only run of the pools alone (older vLLM 0.29, one run each) cut template + tokenize from 63.9 s to 1.2 s per call, but did not finish sooner: 39.0 → 40.7 min to step 6. With all changes on, staging wait fell to 1.1 s. So the end-to-end gain comes from the changes together, and the review asks for the missing row: this PR alone on current main, settings off.
-<!--CREF_C3--></div>
+<p class="cref">🟡 <a href="https://github.com/NVIDIA-NeMo/RL/pull/5209#discussion_r4834222172">review comment C3 — reply on the perf-numbers thread</a></p></div>
 
 </div>
 </body>
