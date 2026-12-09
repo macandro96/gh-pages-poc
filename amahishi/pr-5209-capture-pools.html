@@ -85,7 +85,7 @@ svg a text{text-decoration:underline}
   <dt>This PR</dt>
   <dd>Gives reads and writes their own thread pools (always on with token capture). Adds three opt-in settings for the actor's thread switching and garbage collection (all off by default).</dd>
   <dt>Status</dt>
-  <dd><span class="verdict open">Open PR, under review.</span> The design holds up in review. Open asks: one more measurement (this PR alone, settings off), a test that pins which pool the prefix read uses, and a rebase onto main.</dd>
+  <dd><span class="verdict open">Open PR, under review.</span> The design holds up in review. The requested tests and rebase landed. One ask is open and blocks merge: a measurement of this PR alone on current main, settings off and on.</dd>
 </dl>
 </div>
 
@@ -193,8 +193,8 @@ svg a text{text-decoration:underline}
 <tr><td><code>actor_gc_threshold</code></td><td><code>gc.set_threshold(gen0, gen1, gen2)</code>: collect less often</td><td>null</td><td>[50000, 50, 100]</td></tr>
 </table>
 
-<div class="warn"><b>What the numbers do and do not show.</b> The description's 1.78× faster run (current main, GB200) is this PR <i>plus</i> two other changes together. The only run of the pools alone (older vLLM 0.29, one run each) cut template + tokenize from 63.9 s to 1.2 s per call, but did not finish sooner: 39.0 → 40.7 min to step 6. With all changes on, staging wait fell to 1.1 s. So the end-to-end gain comes from the changes together, and the review asks for the missing row: this PR alone on current main, settings off.
-<p class="cref">🟡 <a href="https://github.com/NVIDIA-NeMo/RL/pull/5209#discussion_r4834222172">review comment C3 — reply on the perf-numbers thread</a></p></div>
+<div class="warn"><b>What the numbers do and do not show.</b> The description's 1.78× faster run (current main, GB200) is this PR <i>plus</i> two other changes together. The only run of the pools alone (older vLLM 0.29, one run each) cut template + tokenize from 63.9 s to 1.2 s per call, but did not finish sooner: 39.0 → 40.7 min to step 6. With all changes on, staging wait fell to 1.1 s. So the end-to-end gain comes from the changes together, and the review asks for the missing rows before merge: this PR alone on current main, with the settings off and on.
+<p class="cref">🔴 <a href="https://github.com/NVIDIA-NeMo/RL/pull/5209#discussion_r4859556899">review comment C4 — needed before merge: this PR alone, settings off and on</a> <a href="https://github.com/NVIDIA-NeMo/RL/pull/5209#discussion_r4834222172">C3 — earlier reply on the perf-numbers thread</a></p></div>
 
 </div>
 </body>
