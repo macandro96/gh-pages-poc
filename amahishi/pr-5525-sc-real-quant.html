@@ -224,8 +224,8 @@ nightly and the 2-GPU functional test.</li>
 <li><b>Review asks</b>: turn validation back on in the moved nightly (SingleController supports it since #5423);
 add a SingleController case, with NeMo-Gym, to the ModelOpt functional test; list the new recipe in the guide's table.</li>
 </ul>
-
-
+<p class="cref">🟡 <a href="https://github.com/NVIDIA-NeMo/RL/pull/5525#discussion_r4920066775">C8 · nightly recipe: validation</a> <a href="https://github.com/NVIDIA-NeMo/RL/pull/5525#discussion_r4920066814">C9 · setup.py:2586 functional test</a> <a href="https://github.com/NVIDIA-NeMo/RL/pull/5525#discussion_r4920066825">C10 · QARL guide: table row</a></p>
+<p class="sub" style="margin-top:4px">The review is still pending, so the comment links open only for its author until it is published.</p>
 <div class="hl"><b>So what.</b> SingleController is now a normal entrypoint for ModelOpt real- and fake-quant rollout, for
 GRPO and PPO. Over 150 steps it learns at the same rate as legacy <code>grpo.py</code> (reward 0.08 → 0.47 on both),
 with the same rollout mismatch (<code>gen_kl_error</code> ≈ 0.0003). The cost is a slower start for real quant only:
