@@ -28,6 +28,7 @@ code{background:var(--surface2);padding:1.5px 5px;border-radius:5px;font:13px ui
 .status dd{margin:0;font-size:14px}
 .verdict{font-weight:700}
 .verdict.open{color:var(--orange)}
+.verdict.good{color:var(--green)}
 .bg{border-left:4px solid var(--dim);background:var(--surface);padding:8px 14px;margin:0 0 14px;font-size:14px}
 .tip{border-bottom:1px dotted var(--dim);cursor:help;position:relative;outline:none}
 .tip:hover::after,.tip:focus::after{content:attr(data-tip);position:absolute;left:0;top:1.7em;z-index:60;
@@ -85,7 +86,7 @@ svg a text{text-decoration:underline}
   <dt>This PR</dt>
   <dd>Gives reads and writes their own thread pools (always on with token capture). Adds three opt-in settings for the actor's thread switching and garbage collection (all off by default).</dd>
   <dt>Status</dt>
-  <dd><span class="verdict open">Open PR, under review.</span> The design holds up in review. The requested tests and rebase landed. One ask is open and blocks merge: a measurement of this PR alone on current main, settings off and on.</dd>
+  <dd><span class="verdict good">Review asks addressed.</span> The requested tests, the rebase and the "this PR alone" run all landed. On current main the PR alone is no faster with the settings off, and 1.43× faster to step 6 with them on.</dd>
 </dl>
 </div>
 
@@ -182,7 +183,7 @@ svg a text{text-decoration:underline}
 <tr><td>Abort a capture</td><td colspan="2"><code>asyncio.to_thread</code>, unchanged (<a href="https://github.com/NVIDIA-NeMo/RL/blob/fe7825a19622a9e0ed7a3bd0f10c2a035dcb8090/nemo_rl/models/generation/vllm/prompt_and_capture.py#L239">L239</a>)</td></tr>
 </table>
 <p>All pool calls go through <a href="https://github.com/NVIDIA-NeMo/RL/blob/fe7825a19622a9e0ed7a3bd0f10c2a035dcb8090/nemo_rl/models/generation/vllm/vllm_worker_async.py#L1483-L1496"><code>_run_capture_io</code></a>, which does what <code>asyncio.to_thread</code> did (it copies the caller's context) but on a chosen pool. A worker built without the pools (unit tests) passes <code>None</code> and gets the shared pool, as before.</p>
-<p class="cref">🟡 <a href="https://github.com/NVIDIA-NeMo/RL/pull/5209#discussion_r4834221099">review comment C1 — chat_server.py:384 (test which pool the read uses)</a> <a href="https://github.com/NVIDIA-NeMo/RL/pull/5209#discussion_r4834221106">C2 — vllm_worker_async.py:1491 (optional)</a></p>
+<p class="cref">✅ <a href="https://github.com/NVIDIA-NeMo/RL/pull/5209#discussion_r4834221099">review comment C1 — chat_server.py:384 (test which pool the read uses)</a> <a href="https://github.com/NVIDIA-NeMo/RL/pull/5209#discussion_r4834221106">C2 — vllm_worker_async.py:1491 (optional)</a></p>
 
 <h2>The three opt-in settings</h2>
 <p>vLLM's output loop holds the <span class="tip" tabindex="0" data-tip="Python's global interpreter lock: only one thread runs Python code at a time.">GIL</span> most of the time under a big backlog. A thread that lets go of it for a native call (like TQ's client thread, dozens of times per put) can then wait up to the <span class="tip" tabindex="0" data-tip="How long Python lets one thread run before it asks it to hand over the GIL. Default 5 ms.">switch interval</span> to get it back. These keys are applied after the engine starts, in the actor and in every extra HTTP frontend (<a href="https://github.com/NVIDIA-NeMo/RL/blob/fe7825a19622a9e0ed7a3bd0f10c2a035dcb8090/nemo_rl/models/generation/vllm/vllm_worker_async.py#L145-L155"><code>_apply_engine_start_settings</code></a>, called at <a href="https://github.com/NVIDIA-NeMo/RL/blob/fe7825a19622a9e0ed7a3bd0f10c2a035dcb8090/nemo_rl/models/generation/vllm/vllm_worker_async.py#L699">L699</a> and <a href="https://github.com/NVIDIA-NeMo/RL/blob/fe7825a19622a9e0ed7a3bd0f10c2a035dcb8090/nemo_rl/models/generation/vllm/multi_api.py#L363">multi_api.py L363</a>). All need <code>async_engine: true</code>.</p>
@@ -193,8 +194,15 @@ svg a text{text-decoration:underline}
 <tr><td><code>actor_gc_threshold</code></td><td><code>gc.set_threshold(gen0, gen1, gen2)</code>: collect less often</td><td>null</td><td>[50000, 50, 100]</td></tr>
 </table>
 
-<div class="warn"><b>What the numbers do and do not show.</b> The description's 1.78× faster run (current main, GB200) is this PR <i>plus</i> two other changes together. The only run of the pools alone (older vLLM 0.29, one run each) cut template + tokenize from 63.9 s to 1.2 s per call, but did not finish sooner: 39.0 → 40.7 min to step 6. With all changes on, staging wait fell to 1.1 s. So the end-to-end gain comes from the changes together, and the review asks for the missing rows before merge: this PR alone on current main, with the settings off and on.
-<p class="cref">🔴 <a href="https://github.com/NVIDIA-NeMo/RL/pull/5209#discussion_r4859556899">review comment C4 — needed before merge: this PR alone, settings off and on</a> <a href="https://github.com/NVIDIA-NeMo/RL/pull/5209#discussion_r4834222172">C3 — earlier reply on the perf-numbers thread</a></p></div>
+<div class="warn"><b>What the numbers show.</b> The author ran current main against this PR alone (GB200, upstream vLLM, 3 runs each, medians):
+<table>
+<tr><th></th><th>main</th><th>PR, settings off</th><th>PR, settings on</th></tr>
+<tr><td>Start to step 6</td><td>18.0 min</td><td>18.2 min</td><td class="good"><b>12.6 min (1.43×)</b></td></tr>
+<tr><td>Generation throughput</td><td>39.8k tok/s</td><td>39.3k tok/s</td><td class="good"><b>49.6k tok/s (1.25×)</b></td></tr>
+<tr><td>Generation wait, steps 1–6</td><td>221 s</td><td>264 s</td><td class="good"><b>36 s</b></td></tr>
+</table>
+The pools alone neither help nor hurt; the gain comes from turning on the three settings above, which are off by default.
+<p class="cref">✅ <a href="https://github.com/NVIDIA-NeMo/RL/pull/5209#discussion_r4859556899">review comment C4: run requested, now answered</a> <a href="https://github.com/NVIDIA-NeMo/RL/pull/5209#discussion_r4834221099">C1</a> <a href="https://github.com/NVIDIA-NeMo/RL/pull/5209#discussion_r4834221106">C2</a></p></div>
 
 </div>
 </body>
