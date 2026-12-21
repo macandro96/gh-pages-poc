@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NVIDIA-NeMo/RL #5831 — why a failed Gym episode was read as one that ran, and how the reward check fixes it</title>
+<style>
+:root{--bg:#0d1117;--surface:#161b22;--surface2:#1c2128;--border:#30363d;--text:#e6edf3;--dim:#8b949e;
+  --accent:#58a6ff;--green:#3fb950;--red:#f85149;--orange:#d29922}
+:root[data-theme="light"]{--bg:#ffffff;--surface:#f6f8fa;--surface2:#eaeef2;--border:#d0d7de;--text:#1f2328;
+  --dim:#59636e;--accent:#0969da;--green:#1a7f37;--red:#cf222e;--orange:#9a6700}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+  font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:28px 16px 70px}
+h1{font-size:22px;margin:0 0 8px;line-height:1.3}
+h2{font-size:18px;margin:30px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+code{background:var(--surface2);padding:1.5px 5px;border-radius:5px;font:13px ui-monospace,SFMono-Regular,Menlo,monospace}
+.sub{color:var(--dim);font-size:13.5px;margin:0 0 16px}
+#theme-toggle{position:fixed;top:14px;right:16px;z-index:200;background:var(--surface);
+  border:1px solid var(--border);color:var(--text);border-radius:20px;padding:6px 12px;
+  font:13px/1 ui-monospace,Menlo,monospace;cursor:pointer}
+.status{border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:2px 16px 10px;margin:0 0 18px}
+.status dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:12px 0 0}
+.status dt{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;padding-top:2px}
+.status dd{margin:0;font-size:14px}
+.verdict{font-weight:700}
+.verdict.good{color:var(--green)}
+.bg{border-left:4px solid var(--dim);background:var(--surface);padding:8px 14px;margin:0 0 14px;font-size:14px}
+.tip{border-bottom:1px dotted var(--dim);cursor:help;position:relative;outline:none}
+.tip:hover::after,.tip:focus::after{content:attr(data-tip);position:absolute;left:0;top:1.7em;z-index:60;
+  width:max-content;max-width:min(340px,80vw);white-space:normal;background:var(--surface2);color:var(--text);
+  border:1px solid var(--border);border-radius:6px;padding:7px 10px;font:13px/1.45 -apple-system,sans-serif;
+  font-weight:400;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+.hl{border-left:3px solid var(--accent);background:var(--surface);padding:12px 16px;margin:16px 0;border-radius:0 8px 8px 0}
+.where{border-left:4px solid var(--accent);background:var(--surface);padding:6px 12px;margin:6px 0 10px;font-size:14px}
+.diff{font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--surface);
+  border:1px solid var(--border);border-radius:8px;padding:12px;overflow-x:auto;white-space:pre;margin:10px 0}
+.diff .add{color:var(--green)}
+.diff .del{color:var(--red)}
+.diff .hunk{color:var(--accent)}
+.cref{margin:6px 0 0;font-size:13px}
+.cref a{display:inline-block;padding:4px 10px;border:1px solid var(--border);border-radius:16px;background:var(--surface);
+  font:12.5px ui-monospace,Menlo,monospace;margin:2px 4px 2px 0}
+.cref a:hover{background:var(--surface2);text-decoration:none}
+ol.steps{padding-left:22px;margin:8px 0}
+ol.steps li{margin:3px 0}
+svg{max-width:100%;height:auto;display:block;margin:14px 0}
+svg .box{fill:var(--surface);stroke:var(--border);stroke-width:1.3}
+svg .ok{fill:var(--surface);stroke:var(--green);stroke-width:1.8}
+svg .bad{fill:var(--surface);stroke:var(--red);stroke-width:1.8}
+svg .lbl{fill:var(--text);font:11.5px ui-monospace,Menlo,monospace}
+svg .note{fill:var(--dim);font:11.5px -apple-system,sans-serif}
+svg .hdr{fill:var(--text);font:bold 13px -apple-system,sans-serif}
+svg .red{fill:var(--red)}
+svg .grn{fill:var(--green)}
+svg .redt{fill:var(--red);font:bold 13px -apple-system,sans-serif}
+svg .grnt{fill:var(--green);font:bold 13px -apple-system,sans-serif}
+svg .arw{stroke:var(--dim);stroke-width:1.3;fill:none}
+svg a text{text-decoration:underline}
+svg .ah{fill:var(--dim)}
+</style>
+<script>(function(){try{if(localStorage.getItem('gh-pages-theme')==='light')
+  document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
+</head>
+<body>
+<button id="theme-toggle" aria-label="Toggle light/dark theme">🌙 dark</button>
+<script>(function(){var r=document.documentElement,K='gh-pages-theme';
+  function lbl(){var b=document.getElementById('theme-toggle');if(b)b.textContent=r.getAttribute('data-theme')==='light'?'☀ light':'🌙 dark';}
+  function wire(){var b=document.getElementById('theme-toggle');if(!b)return;
+    b.onclick=function(){if(r.getAttribute('data-theme')==='light'){r.removeAttribute('data-theme');try{localStorage.setItem(K,'dark')}catch(e){}}
+      else{r.setAttribute('data-theme','light');try{localStorage.setItem(K,'light')}catch(e){}}lbl();};lbl();}
+  document.readyState!=='loading'?wire():document.addEventListener('DOMContentLoaded',wire);})();</script>
+<div class="wrap">
+
+<h1>Why NeMo RL read a failed Gym episode as one that ran, and how a reward check fixes it</h1>
+<p class="sub"><a href="https://github.com/NVIDIA-NeMo/RL/pull/5831">NVIDIA-NeMo/RL #5831</a> · head
+<a href="https://github.com/NVIDIA-NeMo/RL/tree/00598dda892b39b60564c00896e4df51ea4ac89b"><code>00598dd</code></a> · Gym pinned at
+<a href="https://github.com/NVIDIA-NeMo/Gym/tree/b78eeb21d396b1c59e45dd980a586836a6ec4d6a"><code>b78eeb2</code></a></p>
+
+<div class="status">
+<dl>
+  <dt>Before</dt>
+  <dd>When Gym failed a flat-row episode for a known reason (for example, the model request got HTTP 401), NeMo RL read the reply as an episode that ran. Without token capture it crashed with <code>KeyError: 'response'</code>. With token capture it kept the episode as a row with reward 0.</dd>
+  <dt>This PR</dt>
+  <dd>A reply that names any other failure class and holds no reward is now read as a failed episode, the same way as Gym's <code>environment_server_failed</code>.</dd>
+  <dt>Status</dt>
+  <dd><span class="verdict good">Fixed by this PR.</span> A team review found the fix correct. It has one low-severity ask: a test for task rows.</dd>
+</dl>
+</div>
+
+<div class="bg"><b>Background.</b> NeMo-Gym runs each episode (one model attempt at one task) in an
+<span class="tip" tabindex="0" data-tip="A Gym server that runs the agent, the model calls and the scoring for one episode, then sends one reply back.">environment server</span>
+and sends NeMo RL one reply per row. A failed episode comes back as data, not as an HTTP error: a reply carrying
+<span class="tip" tabindex="0" data-tip="Fields like _ng_failure_class (what kind of failure), _ng_failure_terminal (true = do not try again) and _ng_failure_message.">_ng_failure_* fields</span>.
+NeMo RL's <a href="https://github.com/NVIDIA-NeMo/RL/blob/00598dda892b39b60564c00896e4df51ea4ac89b/nemo_rl/environments/nemo_gym.py#L656-L727"><code>_gym_failure_row_error</code></a>
+reads every reply first, and decides: an episode that ran (train on it) or a failure (re-send it, or give up).
+Dotted words have a short explanation: hover or tap them.</div>
+
+<p>Gym's <code>single_agent_turn_legacy</code> server answers a failed
+<span class="tip" tabindex="0" data-tip="A plain dataset row, sent to Gym's older /run route. The other kind is a materialized task row, which uses the newer episode protocol.">flat row</span>
+with a reply that has no <code>reward</code>. Its class is the failure's kind, for example <code>provider_credentials_rejected</code>
+(<a href="https://github.com/NVIDIA-NeMo/Gym/blob/b78eeb21d396b1c59e45dd980a586836a6ec4d6a/environment_servers/single_agent_turn_legacy/app.py#L121">app.py#L121</a>);
+it is <code>environment_server_failed</code> only when the failure has no kind.
+Before this PR, NeMo RL treated a reply as failed only if its class was one of Gym's
+<a href="https://github.com/NVIDIA-NeMo/Gym/blob/b78eeb21d396b1c59e45dd980a586836a6ec4d6a/nemo_gym/rollouts/rollout_collection.py#L396-L402">three no-result classes</a>
+(<a href="https://github.com/NVIDIA-NeMo/RL/blob/8532444a5e916f1a6af7ded3a3b59e123a3e4133/nemo_rl/environments/nemo_gym.py#L691-L692">main L691-L692</a>), so this reply went on as an episode that ran.
+The PR adds one check: no reward means no result.</p>
+
+<h2>One failed reply, read by main and by this PR</h2>
+<svg viewBox="0 0 940 470" role="img" aria-label="A failed reply with no reward goes through main's check and the PR's check">
+  <defs><marker id="ah" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" class="ah"/></marker></defs>
+  <!-- the reply -->
+  <rect x="20" y="14" width="900" height="86" rx="8" class="box"/>
+  <a href="https://github.com/NVIDIA-NeMo/Gym/blob/b78eeb21d396b1c59e45dd980a586836a6ec4d6a/environment_servers/single_agent_turn_legacy/app.py#L117-L141"><text x="34" y="34" class="hdr">The reply Gym's own _legacy_result builds for a failed flat-row episode (HTTP 401)</text></a>
+  <text x="34" y="56" class="lbl">{"_ng_failure_class": "provider_credentials_rejected", "_ng_failure_terminal": true,</text>
+  <text x="34" y="74" class="lbl"> "_ng_failure_message": "model request refused with HTTP 401", "agent_ref": {…}}</text>
+  <text x="34" y="92" class="note">No "reward" key: the episode produced no score.</text>
+  <path d="M237,100 L237,134" class="arw" marker-end="url(#ah)"/>
+  <path d="M702,100 L702,134" class="arw" marker-end="url(#ah)"/>
+  <text x="20" y="128" class="redt">main (before)</text>
+  <text x="485" y="128" class="grnt">this PR</text>
+
+  <!-- step 1, both -->
+  <rect x="20" y="138" width="435" height="50" rx="7" class="box"/>
+  <rect x="485" y="138" width="435" height="50" rx="7" class="box"/>
+  <a href="https://github.com/NVIDIA-NeMo/RL/blob/8532444a5e916f1a6af7ded3a3b59e123a3e4133/nemo_rl/environments/nemo_gym.py#L691"><text x="32" y="158" class="lbl">class in Gym's 3 no-result classes?  → no</text></a>
+  <text x="32" y="178" class="note">agent_request_failed · agent_run_error · environment_server_failed</text>
+  <a href="https://github.com/NVIDIA-NeMo/RL/blob/00598dda892b39b60564c00896e4df51ea4ac89b/nemo_rl/environments/nemo_gym.py#L694"><text x="497" y="158" class="lbl">class in Gym's 3 no-result classes?  → no</text></a>
+  <text x="497" y="178" class="note">same question, same answer</text>
+  <path d="M237,188 L237,210" class="arw" marker-end="url(#ah)"/>
+  <path d="M702,188 L702,210" class="arw" marker-end="url(#ah)"/>
+
+  <!-- step 2 -->
+  <rect x="20" y="214" width="435" height="66" rx="7" class="bad"/>
+  <a href="https://github.com/NVIDIA-NeMo/RL/blob/8532444a5e916f1a6af7ded3a3b59e123a3e4133/nemo_rl/environments/nemo_gym.py#L692"><text x="32" y="236" class="lbl">return None</text></a>
+  <text x="32" y="256" class="note">Read as an episode that ran. It goes on to</text>
+  <text x="32" y="272" class="note">post-processing like a scored row.</text>
+  <rect x="485" y="214" width="435" height="66" rx="7" class="ok"/>
+  <a href="https://github.com/NVIDIA-NeMo/RL/blob/00598dda892b39b60564c00896e4df51ea4ac89b/nemo_rl/environments/nemo_gym.py#L695-L700"><text x="497" y="236" class="lbl">reward is None?  → yes   (new check)</text></a>
+  <text x="497" y="254" class="lbl">class   := "environment_server_failed"</text>
+  <text x="497" y="272" class="lbl">message := "provider_credentials_rejected: model…"</text>
+  <path d="M237,280 L237,302" class="arw" marker-end="url(#ah)"/>
+  <path d="M702,280 L702,302" class="arw" marker-end="url(#ah)"/>
+
+  <!-- step 3 -->
+  <rect x="20" y="306" width="435" height="112" rx="7" class="bad"/>
+  <text x="32" y="326" class="note">Token capture off:</text>
+  <a href="https://github.com/NVIDIA-NeMo/RL/blob/8532444a5e916f1a6af7ded3a3b59e123a3e4133/nemo_rl/environments/nemo_gym.py#L2738"><text x="32" y="344" class="lbl">nemo_gym_result["response"]</text></a>
+  <text x="32" y="362" class="lbl red">→ KeyError: 'response'  (the run crashes)</text>
+  <text x="32" y="384" class="note">Token capture on:</text>
+  <a href="https://github.com/NVIDIA-NeMo/RL/blob/8532444a5e916f1a6af7ded3a3b59e123a3e4133/nemo_rl/environments/nemo_gym.py#L2381"><text x="32" y="402" class="lbl">reward = get("reward") or 0.0  → 0.0</text></a>
+  <text x="290" y="402" class="note red">a failure kept as a row</text>
+
+  <rect x="485" y="306" width="435" height="112" rx="7" class="ok"/>
+  <a href="https://github.com/NVIDIA-NeMo/RL/blob/00598dda892b39b60564c00896e4df51ea4ac89b/nemo_rl/environments/nemo_gym.py#L708-L713"><text x="497" y="326" class="lbl">terminal: true</text></a>
+  <text x="497" y="344" class="lbl grn">→ RolloutDataFailure (flat row)</text>
+  <text x="497" y="362" class="note">not trained on; the run stops once its data retries run out</text>
+  <a href="https://github.com/NVIDIA-NeMo/RL/blob/00598dda892b39b60564c00896e4df51ea4ac89b/nemo_rl/environments/nemo_gym.py#L714"><text x="497" y="384" class="lbl">terminal: false</text></a>
+  <text x="497" y="402" class="lbl grn">→ GymTransportError</text>
+  <text x="650" y="402" class="note">re-sent, a limited number of times</text>
+
+  <!-- legend -->
+  <rect x="20" y="440" width="12" height="12" rx="2" class="bad"/>
+  <text x="40" y="451" class="note">reply read wrongly</text>
+  <rect x="170" y="440" width="12" height="12" rx="2" class="ok"/>
+  <text x="190" y="451" class="note">reply read as a failed episode</text>
+  <text x="400" y="451" class="note">Values above come from running both versions on this reply.</text>
+</svg>
+
+<h2>The fix</h2>
+<p class="where"><b>Where the fix lands: NeMo RL only, one function,</b>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/00598dda892b39b60564c00896e4df51ea4ac89b/nemo_rl/environments/nemo_gym.py#L656-L727"><code>_gym_failure_row_error</code></a> in <code>nemo_gym.py</code>.
+<b>No Gym change:</b> the pinned Gym already sends the failure kind as the class.</p>
+<pre class="diff"><span class="hunk">@@ nemo_gym.py L692-L703 · _gym_failure_row_error   (main: L691-L695)</span>
+<span class="del">-    if result[NG_FAILURE_CLASS_KEY] not in _NO_RESULT_FAILURE_CLASSES:
+-        return None
+</span><span class="add">+    failure_class = result[NG_FAILURE_CLASS_KEY]
++    message = result.get("_ng_failure_message")
++    if failure_class not in _NO_RESULT_FAILURE_CLASSES:
++        if result.get("reward") is not None:
++            return None
++        # An environment server states a failed flat episode's kind as its class,
++        # which the message keeps.
++        message = f"{failure_class}: {message}"
++        failure_class = ENVIRONMENT_SERVER_FAILURE_CLASS
+</span>     status = result.get("_ng_failure_http_status")
+     body = result.get("_ng_failure_response_body")
+<span class="del">-    message = result.get("_ng_failure_message")
+</span>     if status == 409 and _gym_error_code(body) == AdmissionClosedError.code:
+<span class="hunk">@@ nemo_gym.py L708 · same function   (main: L701)</span>
+<span class="del">-    if result[NG_FAILURE_CLASS_KEY] == ENVIRONMENT_SERVER_FAILURE_CLASS:
+</span><span class="add">+    if failure_class == ENVIRONMENT_SERVER_FAILURE_CLASS:</span></pre>
+<ol class="steps">
+  <li>A class outside Gym's set still means "ran", but only when the reply
+    <a href="https://github.com/NVIDIA-NeMo/RL/blob/00598dda892b39b60564c00896e4df51ea4ac89b/nemo_rl/environments/nemo_gym.py#L695-L696">holds a reward</a>. A missing <code>reward</code> and <code>"reward": null</code> both count as no reward.</li>
+  <li>With no reward, the reply
+    <a href="https://github.com/NVIDIA-NeMo/RL/blob/00598dda892b39b60564c00896e4df51ea4ac89b/nemo_rl/environments/nemo_gym.py#L699-L700">becomes <code>environment_server_failed</code></a>, and the kind moves to the front of the message, so the error still says why.</li>
+  <li>From there the existing
+    <a href="https://github.com/NVIDIA-NeMo/RL/blob/00598dda892b39b60564c00896e4df51ea4ac89b/nemo_rl/environments/nemo_gym.py#L708-L714">environment-server branch</a> decides, unchanged: terminal gives a data failure (<code>GymTerminalEpisodeFailure</code> for a task row), not terminal gives a re-send.</li>
+</ol>
+<p>Replies that hold a reward are unchanged, so a
+<a href="https://github.com/NVIDIA-NeMo/Gym/blob/b78eeb21d396b1c59e45dd980a586836a6ec4d6a/nemo_gym/verification/judge.py#L384-L397"><code>judge_failed</code></a> row
+(the judge errored; Gym scores it 0 and masks it) and a
+<a href="https://github.com/NVIDIA-NeMo/Gym/blob/b78eeb21d396b1c59e45dd980a586836a6ec4d6a/environment_servers/single_agent_turn/app.py#L783-L794">counted-as-zero</a> row still train as before.
+At the pinned Gym, the review found no other server that sends a class outside the set without a reward.</p>
+
+<h2>What it means for a run</h2>
+<div class="hl">An episode that Gym reports as failed with a known cause no longer trains as reward 0 and no longer crashes
+post-processing. A terminal one, such as rejected credentials, stops the run with the cause in the error text:
+<code>NeMo-Gym environment server failed the episode: provider_credentials_rejected: model request refused with HTTP 401</code>.
+A non-terminal one is re-sent a limited number of times. The review's one ask is a test that passes a task row to
+<code>_gym_failure_row_error</code>: today no test would notice if the task-row result changed.
+<p class="cref" id="crefs"></p></div>
+
+</div>
+</body>
+</html>
