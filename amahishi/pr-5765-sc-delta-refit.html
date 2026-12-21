@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #5765 — delta-weight refit on SingleController vs legacy GRPO</title>
+<style>
+:root{--bg:#0d1117;--surface:#161b22;--surface2:#1c2128;--border:#30363d;--text:#e6edf3;--dim:#8b949e;
+  --accent:#58a6ff;--green:#3fb950;--red:#f85149;--orange:#d29922}
+:root[data-theme="light"]{--bg:#ffffff;--surface:#f6f8fa;--surface2:#eaeef2;--border:#d0d7de;--text:#1f2328;
+  --dim:#59636e;--accent:#0969da;--green:#1a7f37;--red:#cf222e;--orange:#9a6700}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:28px 16px 70px}
+h1{font-size:22px;margin:0 0 8px;line-height:1.3}
+h2{font-size:18px;margin:30px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+code{background:var(--surface2);padding:1.5px 5px;border-radius:5px;font:13px ui-monospace,SFMono-Regular,Menlo,monospace}
+.sub{color:var(--dim);font-size:13.5px;margin:0 0 16px}
+#theme-toggle{position:fixed;top:14px;right:16px;z-index:200;background:var(--surface);border:1px solid var(--border);
+  color:var(--text);border-radius:20px;padding:6px 12px;font:13px/1 ui-monospace,Menlo,monospace;cursor:pointer}
+.status{border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:2px 16px 10px;margin:0 0 18px}
+.status dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:12px 0 0}
+.status dt{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;padding-top:2px}
+.status dd{margin:0;font-size:14px}
+.verdict{font-weight:700}.verdict.good{color:var(--green)}
+.bg{border-left:4px solid var(--dim);background:var(--surface);padding:8px 14px;margin:0 0 14px;font-size:14px}
+.tip{border-bottom:1px dotted var(--dim);cursor:help;position:relative;outline:none}
+.tip:hover::after,.tip:focus::after{content:attr(data-tip);position:absolute;left:0;top:1.7em;z-index:60;width:max-content;
+  max-width:min(340px,80vw);white-space:normal;background:var(--surface2);color:var(--text);border:1px solid var(--border);
+  border-radius:6px;padding:7px 10px;font:13px/1.45 -apple-system,sans-serif;font-weight:400;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+.hl{border-left:3px solid var(--accent);background:var(--surface);padding:12px 16px;margin:16px 0;border-radius:0 8px 8px 0}
+.where{border-left:4px solid var(--accent);background:var(--surface);padding:6px 12px;margin:6px 0 10px;font-size:14px}
+.diff{font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--surface);border:1px solid var(--border);
+  border-radius:8px;padding:12px;overflow-x:auto;white-space:pre;margin:10px 0}
+.diff .add{color:var(--green)}.diff .del{color:var(--red)}.diff .hunk{color:var(--accent)}
+.cref{margin:6px 0 0;font-size:13px}
+.cref a{display:inline-block;padding:4px 10px;border:1px solid var(--border);border-radius:16px;background:var(--surface);
+  font:12.5px ui-monospace,Menlo,monospace;margin:2px 4px 2px 0}
+.cref a:hover{background:var(--surface2);text-decoration:none}
+ul.asks li{margin:4px 0}
+svg{max-width:100%;height:auto;display:block;margin:14px 0}
+svg .box{fill:var(--surface);stroke:var(--border);stroke-width:1.3}
+svg .ok{fill:var(--surface);stroke:var(--green);stroke-width:1.7}
+svg .sc{fill:var(--surface);stroke:var(--orange);stroke-width:1.9}
+svg .lbl{fill:var(--accent);font:11px ui-monospace,Menlo,monospace}
+svg a text{text-decoration:underline}
+svg .data{fill:var(--text);font:11px ui-monospace,Menlo,monospace}
+svg .note{fill:var(--dim);font:11px -apple-system,sans-serif}
+svg .hdr{fill:var(--text);font:bold 13.5px -apple-system,sans-serif}
+svg .row{fill:var(--dim);font:bold 13px -apple-system,sans-serif}
+svg .mid{font:10.5px -apple-system,sans-serif}
+svg .grn{fill:var(--green)}
+svg .arw{stroke:var(--dim);stroke-width:1.2}
+svg .ahd{fill:var(--dim)}
+
+nav.chain{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px;padding:0}
+nav.chain a,nav.chain span{display:inline-block;padding:5px 11px;border:1px solid var(--border);
+  border-radius:20px;background:var(--surface);text-decoration:none;color:var(--accent);
+  font-size:12.5px;line-height:1.3;white-space:nowrap}
+nav.chain a:hover{background:var(--surface2)}
+nav.chain span.here{background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:600}
+p.chainnote{color:var(--dim);font-size:12px;margin:0 0 18px}
+.verdict.open{color:var(--red)}.verdict.warn{color:var(--orange)}
+.warn{border-left:3px solid var(--red);background:var(--surface);padding:12px 16px;margin:16px 0;border-radius:0 8px 8px 0}
+svg .bad{fill:var(--surface);stroke:var(--red);stroke-width:1.9}
+svg .red{fill:var(--red)} svg .org{fill:var(--orange)}
+svg .meet{fill:var(--surface2);stroke:var(--accent);stroke-width:1.6}
+</style>
+<script>(function(){try{if(localStorage.getItem('gh-pages-theme')==='light')
+  document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
+</head>
+<body>
+<button id="theme-toggle" aria-label="Toggle light/dark theme">🌙 dark</button>
+<script>(function(){var r=document.documentElement,K='gh-pages-theme';
+  function lbl(){var b=document.getElementById('theme-toggle');if(b)b.textContent=r.getAttribute('data-theme')==='light'?'☀ light':'🌙 dark';}
+  function wire(){var b=document.getElementById('theme-toggle');if(!b)return;
+    b.onclick=function(){if(r.getAttribute('data-theme')==='light'){r.removeAttribute('data-theme');try{localStorage.setItem(K,'dark')}catch(e){}}
+      else{r.setAttribute('data-theme','light');try{localStorage.setItem(K,'light')}catch(e){}}lbl();};lbl();}
+  document.readyState!=='loading'?wire():document.addEventListener('DOMContentLoaded',wire);})();</script>
+<div class="wrap">
+<h1>How SingleController now does delta-weight refit, next to legacy GRPO</h1>
+<p class="sub"><a href="https://github.com/NVIDIA-NeMo/RL/pull/5765">NVIDIA-NeMo/RL #5765</a> · part of <a href="https://github.com/NVIDIA-NeMo/RL/issues/5044">#5044</a> · all code links pinned to head <code>fc4b242</code> unless marked <b>main</b> (<code>f38db15</code>)</p>
+<nav class="chain"><span class="here">1 · legacy vs SC</span><a href="https://macandro96.github.io/gh-pages-poc/amahishi/pr-5765-rebase-breaks.html">2 · what a rebase breaks</a></nav>
+<p class="chainnote">Two pages on this PR, one question each.</p>
+
+<div class="status"><dl>
+<dt>Before</dt><dd>An SC run with <code>refit_transport: vllm_zmq_sparse</code> quietly built the normal full-weight synchronizer, so every refit sent the whole model and no <code>refit/</code> numbers were logged.</dd>
+<dt>This PR</dt><dd>SC builds the same delta-weight synchronizer as legacy GRPO, logs its numbers each step, and stops at startup on two setups that would go wrong later.</dd>
+<dt>Status</dt><dd><span class="verdict good">Works at head.</span> Our 2-GPU run sent only 0.48% and 0.72% of the weights on its two refits, and all 80 sampled values matched. <span class="verdict open">Open:</span> the PR now conflicts with main, and a plain rebase breaks it (<a href="https://macandro96.github.io/gh-pages-poc/amahishi/pr-5765-rebase-breaks.html">page 2</a>).</dd>
+</dl></div>
+<div class="bg"><b>Background.</b> A <span class="tip" tabindex="0" data-tip="Copying the trainer's new weights into the vLLM engines that generate rollouts, after each training step.">refit</span> copies new weights from the trainer to vLLM after each step. <b>Delta-weight refit</b> keeps a copy of the weights vLLM already has, and sends only the values that changed since then — usually under 1% of the model. It only works if vLLM really holds those weights; if not, every update lands on the wrong base and nothing complains. Dotted words have a short explanation: hover or tap them.</div>
+<p>Legacy GRPO already had this. The PR threads it through the <span class="tip" tabindex="0" data-tip="The newer training entrypoint (examples/run_single_controller.py on main) where one actor drives rollouts, training and refits.">SingleController (SC)</span> path, which builds every synchronizer through <a href="https://github.com/NVIDIA-NeMo/RL/blob/fc4b2423684a56f2a894b5a64f2928fc02ee14d9/nemo_rl/weight_sync/factory.py#L110"><code>create_weight_synchronizer</code></a>. The two paths differ in setup, then call the very same <a href="https://github.com/NVIDIA-NeMo/RL/blob/fc4b2423684a56f2a894b5a64f2928fc02ee14d9/nemo_rl/weight_sync/vllm_remote_sparse_weight_synchronizer.py#L117"><code>sync_weights()</code></a>, then differ again in when they refit and how they log.</p>
+<h2>The two paths, side by side</h2>
+<svg viewBox="0 0 940 602" role="img" aria-label="Legacy GRPO and SingleController delta-weight refit, step by step"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ahd"/></marker></defs><text x="234.0" y="22" class="hdr" text-anchor="middle">Legacy GRPO  (run_grpo.py)</text><text x="706.0" y="22" class="hdr" text-anchor="middle">SingleController  (this PR)</text><text x="470" y="52" class="row" text-anchor="middle">1 · check the config</text><rect x="14" y="60" width="440" height="46" rx="7" class="box"/><rect x="486" y="60" width="440" height="46" rx="7" class="sc"/><a href="https://github.com/NVIDIA-NeMo/RL/blob/fc4b2423684a56f2a894b5a64f2928fc02ee14d9/nemo_rl/algorithms/grpo.py#L1944-L1948"><text x="26" y="78" class="lbl" text-anchor="start">validate_vllm_remote_sparse_refit</text></a><text x="26" y="95" class="note" text-anchor="start">grpo.py:1944, in setup</text><a href="https://github.com/NVIDIA-NeMo/RL/blob/fc4b2423684a56f2a894b5a64f2928fc02ee14d9/nemo_rl/algorithms/single_controller_utils/config.py#L2480-L2496"><text x="498" y="78" class="lbl" text-anchor="start">same function, from the SC config check</text></a><a href="https://github.com/NVIDIA-NeMo/RL/blob/fc4b2423684a56f2a894b5a64f2928fc02ee14d9/nemo_rl/weight_sync/vllm_remote_sparse_weight_synchronizer.py#L82-L89"><text x="498" y="95" class="lbl" text-anchor="start">+ new: async engine needs expose_http_server</text></a><text x="470" y="130" class="row" text-anchor="middle">2 · build the synchronizer</text><rect x="14" y="138" width="440" height="46" rx="7" class="box"/><rect x="486" y="138" width="440" height="46" rx="7" class="sc"/><a href="https://github.com/NVIDIA-NeMo/RL/blob/fc4b2423684a56f2a894b5a64f2928fc02ee14d9/nemo_rl/algorithms/grpo.py#L2226-L2245"><text x="26" y="156" class="lbl" text-anchor="start">built by hand in setup</text></a><text x="26" y="173" class="data" text-anchor="start">transport &quot;zmq&quot;, timeout from refit_cfg.sparse</text><a href="https://github.com/NVIDIA-NeMo/RL/blob/fc4b2423684a56f2a894b5a64f2928fc02ee14d9/nemo_rl/weight_sync/factory.py#L168-L195"><text x="498" y="156" class="lbl" text-anchor="start">new branch in create_weight_synchronizer</text></a><text x="498" y="173" class="note" text-anchor="start">before: fell through to the full-weight sync</text><text x="470" y="208" class="row" text-anchor="middle">3 · first copy of the trainer weights</text><rect x="14" y="216" width="440" height="46" rx="7" class="box"/><rect x="486" y="216" width="440" height="46" rx="7" class="ok"/><a href="https://github.com/NVIDIA-NeMo/RL/blob/fc4b2423684a56f2a894b5a64f2928fc02ee14d9/nemo_rl/algorithms/grpo.py#L1704-L1708"><text x="26" y="234" class="lbl" text-anchor="start">start_baseline, during policy init</text></a><text x="26" y="251" class="note" text-anchor="start">passed in as baseline_init_refs</text><a href="https://github.com/NVIDIA-NeMo/RL/blob/fc4b2423684a56f2a894b5a64f2928fc02ee14d9/nemo_rl/weight_sync/vllm_remote_sparse_weight_synchronizer.py#L350-L354"><text x="498" y="234" class="lbl" text-anchor="start">init_communicator starts it itself</text></a><text x="498" y="251" class="data" text-anchor="start">751,632,384 elements (0.6B test model)</text><rect x="14" y="274" width="912" height="56" rx="7" class="meet"/><text x="470" y="292" class="hdr" text-anchor="middle">Both call the same sync_weights() and get the same metrics dict back</text><a href="https://github.com/NVIDIA-NeMo/RL/blob/fc4b2423684a56f2a894b5a64f2928fc02ee14d9/nemo_rl/weight_sync/vllm_remote_sparse_weight_synchronizer.py#L117-L291"><text x="470" y="310" class="lbl" text-anchor="middle">sync_weights → metrics</text></a><text x="470" y="324" class="data" text-anchor="middle">per step on SC: {delta/changed_pct: 0.48 → 0.72, transfer/payloads: 4, delta_verify/samples: 80, mismatches: 0}</text><text x="470" y="356" class="row" text-anchor="middle">4 · when the refit runs</text><rect x="14" y="364" width="440" height="46" rx="7" class="box"/><rect x="486" y="364" width="440" height="46" rx="7" class="ok"/><a href="https://github.com/NVIDIA-NeMo/RL/blob/fc4b2423684a56f2a894b5a64f2928fc02ee14d9/nemo_rl/algorithms/grpo.py#L4065"><text x="26" y="382" class="lbl" text-anchor="start">start of step k, before rollouts</text></a><text x="26" y="399" class="note" text-anchor="start">so step k&#x27;s chart shows step k-1&#x27;s update</text><a href="https://github.com/NVIDIA-NeMo/RL/blob/fc4b2423684a56f2a894b5a64f2928fc02ee14d9/nemo_rl/algorithms/single_controller.py#L4433"><text x="498" y="382" class="lbl" text-anchor="start">after step k&#x27;s optimizer step</text></a><text x="498" y="399" class="note" text-anchor="start">so step k&#x27;s chart shows step k&#x27;s update</text><text x="470" y="434" class="row" text-anchor="middle">5 · log under refit/</text><rect x="14" y="442" width="440" height="46" rx="7" class="box"/><rect x="486" y="442" width="440" height="46" rx="7" class="sc"/><a href="https://github.com/NVIDIA-NeMo/RL/blob/fc4b2423684a56f2a894b5a64f2928fc02ee14d9/nemo_rl/algorithms/grpo.py#L3947"><text x="26" y="460" class="lbl" text-anchor="start">local refit_metrics, reset each step</text></a><a href="https://github.com/NVIDIA-NeMo/RL/blob/fc4b2423684a56f2a894b5a64f2928fc02ee14d9/nemo_rl/algorithms/grpo.py#L5045-L5046"><text x="26" y="477" class="lbl" text-anchor="start">logged at grpo.py:5045</text></a><a href="https://github.com/NVIDIA-NeMo/RL/blob/fc4b2423684a56f2a894b5a64f2928fc02ee14d9/nemo_rl/algorithms/single_controller.py#L5759-L5790"><text x="498" y="460" class="lbl" text-anchor="start">kept in self._refit_metrics</text></a><a href="https://github.com/NVIDIA-NeMo/RL/blob/fc4b2423684a56f2a894b5a64f2928fc02ee14d9/nemo_rl/algorithms/single_controller.py#L4579-L4583"><text x="498" y="477" class="lbl" text-anchor="start">logged before W&amp;B commits the step</text></a><text x="470" y="512" class="row" text-anchor="middle">6 · resume from a checkpoint</text><rect x="14" y="520" width="440" height="46" rx="7" class="box"/><rect x="486" y="520" width="440" height="46" rx="7" class="sc"/><text x="26" y="538" class="note" text-anchor="start">no check: vLLM loads model_name,</text><text x="26" y="555" class="note" text-anchor="start">deltas are made against restored weights</text><a href="https://github.com/NVIDIA-NeMo/RL/blob/fc4b2423684a56f2a894b5a64f2928fc02ee14d9/nemo_rl/algorithms/single_controller_utils/setup.py#L1544-L1565"><text x="498" y="538" class="lbl" text-anchor="start">refused at setup: _reject_sparse_refit_resume</text></a><text x="498" y="555" class="note" text-anchor="start">start fresh, or resume with refit_transport=null</text><rect x="14" y="580" width="14" height="12" rx="7" class="sc"/><text x="34" y="590" class="note" text-anchor="start">new in this PR</text><rect x="144" y="580" width="14" height="12" rx="7" class="ok"/><text x="164" y="590" class="note" text-anchor="start">reused, unchanged</text><rect x="304" y="580" width="14" height="12" rx="7" class="meet"/><text x="324" y="590" class="note" text-anchor="start">where the two paths meet</text><text x="494" y="590" class="note" text-anchor="start">numbers: our 2-GPU SC run at head (Qwen3-0.6B)</text></svg>
+<p>After they meet, two things still differ on purpose. SC refits <i>after</i> each update, so its <code>refit/</code> chart is one step ahead of the legacy one — shift by one step when comparing the two nightly runs. And SC refuses to resume: the engine restarts from <code>policy.model_name</code>, but the first delta is made against the restored trainer weights. Legacy has the same gap with no check; the design doc leaves matching weights to the user.</p>
+<h2>What the review asks</h2>
+<ul class="asks">
+<li><b>Rebase first.</b> Three files break on main with no conflict shown — see <a href="https://macandro96.github.io/gh-pages-poc/amahishi/pr-5765-rebase-breaks.html">page 2</a>.</li>
+<li><b>Run the new 4-node SC nightly once.</b> It replaces the legacy nightly but copies every threshold from it, and it has never run.</li>
+<li><b>Keep a real-GPU test of the legacy path.</b> Moving the legacy nightly to <code>disabled.txt</code> leaves only mocked tests for it; a 2-GPU wrapper like the NIXL one would cover it.</li>
+<li><b>Two small tests</b>: the refit log must come before the step's W&B commit, and setup must really call the resume check. Both fail today if that code is removed.</li>
+<li><b>Docs</b>: the delta-weight design doc still says the async engine just works, and shows only the legacy command.</li>
+</ul>
+<p class="cref"></p>
+<div class="hl">The feature works as written. The risk is the merge: main moved the config checks and renamed the SC entrypoint after this PR was written, and a clean-looking rebase ships an ImportError.</div>
+
+</div>
+</body>
+</html>
