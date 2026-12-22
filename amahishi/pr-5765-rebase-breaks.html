@@ -129,7 +129,7 @@ svg .meet{fill:var(--surface2);stroke:var(--accent);stroke-width:1.6}
 </span><span class="add">+uv run examples/run_single_controller.py \
 </span></pre>
 <p>Two lines in it are easy to get wrong. Main dropped the FP8 KV-cache rule for GRPO because GRPO rejects that setup elsewhere; SC does not, and the synchronizer accepts <code>kv_scales</code> but never sends them, so the scales would go stale with no error. And the HTTP-server rule now runs <i>before</i> setup, so it has to allow for Dynamo and NeMo-Gym, which switch those flags on later. On that merged tree the PR's targeted tests, all 471 shipped-config checks and 22 config-validation tests passed; the GPU tests were not re-run.</p>
-<p class="cref"></p>
+<p class="cref"><a href="https://github.com/NVIDIA-NeMo/RL/pull/5765#discussion_r5019957461">C1 — move the rules</a> <a href="https://github.com/NVIDIA-NeMo/RL/pull/5765#discussion_r5019957495">C2 — factory.py</a> <a href="https://github.com/NVIDIA-NeMo/RL/pull/5765#discussion_r5019957513">C3 — SC config.py</a> <a href="https://github.com/NVIDIA-NeMo/RL/pull/5765#discussion_r5019957532">C4 — nightly script</a></p>
 <div class="warn">If the author resolves only the three files git flags, every SC delta-weight run fails on import. The unit tests catch the import error, but nothing checks the nightly script's entrypoint: that failure would only show up when the 4-node nightly starts.</div>
 
 </div>
