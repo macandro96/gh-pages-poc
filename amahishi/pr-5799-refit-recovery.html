@@ -197,7 +197,7 @@ PR    <span class="c"># sync_weights, L286-L306</span>
 +        raise
 </span>     return all(result for result in results if result is not None)</pre>
 <p>When the first rank fails, the vLLM half now waits for the rest, bounded by the refit deadline plus 30 s (<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/weight_sync/collective_weight_synchronizer.py#L100-L102"><code>_settle_budget</code></a>). Its Future stays open until then, so the existing wait in <code>sync_weights</code> works again. We put this change into the same CPU run: this PR raised after 1.1 s, and with the fix after 6.1 s, as on main. It also passes <code>ruff format</code>. It has not been run on GPUs. A unit test with one fast-failing and one slow vLLM ref would guard it.</p>
-<!-- review-comment link (.cref) goes here once the review is posted -->
+<p class="cref">🔴 <a href="https://github.com/NVIDIA-NeMo/RL/pull/5799#discussion_r5052502969">review comment C1 — collective_weight_synchronizer.py:136</a></p>
 
 <div class="warn"><b>Why it matters.</b> This is the recovery path for a vLLM rank lost during a refit. Main had already fixed this exact hang after a real run died of it. The PR brings it back in every mode, because the change sits in the shared synchronizer, not in the remote code. The fix is a ten-line change, and CI's <code>KILL_DURING_REFIT</code> test is the place to confirm it.</div>
 

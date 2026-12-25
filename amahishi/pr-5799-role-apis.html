@@ -221,7 +221,10 @@ svg .ahd{fill:var(--dim)}
 <li><b>Errors and time.</b> A remote error comes back as <code>RemoteCallError</code>. The client never retries; a lost reply means "may still be running". Each HTTP call also has its own time limit (<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/components/remote.py#L36">600 s by default</a>) on top of the operation's own 360 s.</li>
 <li><b>Code that still needs the object.</b> A few features not yet in the API ask the client for the object itself (<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/components/client.py#L185-L195"><code>client.local()</code></a>). That works in unified mode and raises in remote mode.</li>
 </ul>
-<!-- review-comment links (.cref) go here once the review is posted -->
+<p class="cref">🟠 <a href="https://github.com/NVIDIA-NeMo/RL/pull/5799#discussion_r5052503047">review comment C9 — wire.py:64 · int-keyed metrics</a></p>
+<p class="cref">🟠 <a href="https://github.com/NVIDIA-NeMo/RL/pull/5799#discussion_r5052503102">review comment C20 — local.py:90 · capability fallback</a></p>
+<p class="cref">🟠 <a href="https://github.com/NVIDIA-NeMo/RL/pull/5799#discussion_r5052503100">review comment C19 — remote.py:44 · startup rejections</a></p>
+<p class="cref">🟠 <a href="https://github.com/NVIDIA-NeMo/RL/pull/5799#discussion_r5052503071">review comment C13 — http.py:380 · keep-alive</a></p>
 
 <h2>Why keep both</h2>
 <p><b>Unified</b> is the default and the only mode most runs need. It runs the same backend methods in the same order as main; the author's GB300 check (3 GRPO steps, Qwen2.5-0.5B, run on the first 11 of the 18 commits) gave bit-identical final weights and equal loss against main. <b>Remote</b> lets vLLM run from its own image on other nodes. The PR also gives vLLM its own uv project (<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/packages/vllm/pyproject.toml"><code>packages/vllm</code></a>), so the two images can pin their libraries apart. The same check across two jobs also gave bit-identical weights. In exchange, remote mode gives up everything on the startup list above for now.</p>
