@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #5799 — how the controller reaches the generator, before and with role APIs</title>
+<style>
+:root{--bg:#0d1117;--surface:#161b22;--surface2:#1c2128;--border:#30363d;--text:#e6edf3;--dim:#8b949e;
+  --accent:#58a6ff;--green:#3fb950;--red:#f85149;--orange:#d29922}
+:root[data-theme="light"]{--bg:#ffffff;--surface:#f6f8fa;--surface2:#eaeef2;--border:#d0d7de;--text:#1f2328;
+  --dim:#59636e;--accent:#0969da;--green:#1a7f37;--red:#cf222e;--orange:#9a6700}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:28px 16px 70px}
+h1{font-size:22px;margin:0 0 8px;line-height:1.3}
+h2{font-size:18px;margin:30px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+code{background:var(--surface2);padding:1.5px 5px;border-radius:5px;font:13px ui-monospace,SFMono-Regular,Menlo,monospace}
+.sub{color:var(--dim);font-size:13.5px;margin:0 0 16px}
+#theme-toggle{position:fixed;top:14px;right:16px;z-index:200;background:var(--surface);border:1px solid var(--border);
+  color:var(--text);border-radius:20px;padding:6px 12px;font:13px/1 ui-monospace,Menlo,monospace;cursor:pointer}
+.status{border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:2px 16px 10px;margin:0 0 18px}
+.status dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:12px 0 0}
+.status dt{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;padding-top:2px}
+.status dd{margin:0;font-size:14px}
+.verdict{font-weight:700}.verdict.good{color:var(--green)}.verdict.open{color:var(--red)}.verdict.warn{color:var(--orange)}
+nav.chain{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px;padding:0}
+nav.chain a,nav.chain span{display:inline-block;padding:5px 11px;border:1px solid var(--border);
+  border-radius:20px;background:var(--surface);text-decoration:none;color:var(--accent);
+  font-size:12.5px;line-height:1.3;white-space:nowrap}
+nav.chain a:hover{background:var(--surface2)}
+nav.chain span.here{background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:600}
+p.chainnote{color:var(--dim);font-size:12px;margin:0 0 18px}
+.bg{border-left:4px solid var(--dim);background:var(--surface);padding:8px 14px;margin:0 0 14px;font-size:14px}
+.tip{border-bottom:1px dotted var(--dim);cursor:help;position:relative;outline:none}
+.tip:hover::after,.tip:focus::after{content:attr(data-tip);position:absolute;left:0;top:1.7em;z-index:60;width:max-content;
+  max-width:min(340px,80vw);white-space:normal;background:var(--surface2);color:var(--text);border:1px solid var(--border);
+  border-radius:6px;padding:7px 10px;font:13px/1.45 -apple-system,sans-serif;font-weight:400;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+.hl{border-left:3px solid var(--accent);background:var(--surface);padding:12px 16px;margin:16px 0;border-radius:0 8px 8px 0}
+.cref{margin:6px 0 0;font-size:13px}
+.cref a{display:inline-block;padding:4px 10px;border:1px solid var(--border);border-radius:16px;background:var(--surface);
+  font:12.5px ui-monospace,Menlo,monospace;margin:2px 4px 2px 0}
+.cref a:hover{background:var(--surface2);text-decoration:none}
+ul.diffs li{margin:5px 0}
+svg{max-width:100%;height:auto;display:block;margin:14px 0}
+svg .box{fill:var(--surface);stroke:var(--border);stroke-width:1.3}
+svg .new{fill:var(--surface);stroke:var(--orange);stroke-width:1.8}
+svg .rem{fill:var(--surface);stroke:var(--red);stroke-width:1.9}
+svg .meet{fill:var(--surface2);stroke:var(--accent);stroke-width:1.7}
+svg .hdr{fill:var(--text);font:bold 13.5px -apple-system,sans-serif}
+svg .sub{fill:var(--dim);font:11px -apple-system,sans-serif}
+svg .row{fill:var(--dim);font:bold 11.5px -apple-system,sans-serif}
+svg .data{fill:var(--text);font:10.5px ui-monospace,Menlo,monospace}
+svg .note{fill:var(--dim);font:11px -apple-system,sans-serif}
+svg .red{fill:var(--red)}
+svg a text{text-decoration:underline;fill:var(--accent);font:11px ui-monospace,Menlo,monospace}
+svg .arw{stroke:var(--dim);stroke-width:1.3;fill:none}
+svg .ahd{fill:var(--dim)}
+</style>
+<script>(function(){try{if(localStorage.getItem('gh-pages-theme')==='light')
+  document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
+</head>
+<body>
+<button id="theme-toggle" aria-label="Toggle light/dark theme">🌙 dark</button>
+<script>(function(){var r=document.documentElement,K='gh-pages-theme';
+  function lbl(){var b=document.getElementById('theme-toggle');if(b)b.textContent=r.getAttribute('data-theme')==='light'?'☀ light':'🌙 dark';}
+  function wire(){var b=document.getElementById('theme-toggle');if(!b)return;
+    b.onclick=function(){if(r.getAttribute('data-theme')==='light'){r.removeAttribute('data-theme');try{localStorage.setItem(K,'dark')}catch(e){}}
+      else{r.setAttribute('data-theme','light');try{localStorage.setItem(K,'light')}catch(e){}}lbl();};lbl();}
+  document.readyState!=='loading'?wire():document.addEventListener('DOMContentLoaded',wire);})();</script>
+<div class="wrap">
+
+<h1>How the controller reaches the generator: direct calls before, role APIs with a swappable transport now</h1>
+<p class="sub"><a href="https://github.com/NVIDIA-NeMo/RL/pull/5799">NVIDIA-NeMo/RL #5799</a> (draft) · code links pinned to head <code>0c1fd52</code>; links marked <b>main</b> point at the PR's base <code>2444c9b</code></p>
+
+<div class="status"><dl>
+<dt>Before</dt><dd>The controller held the trainer (<code>TQPolicy</code>) and the vLLM generator as Python objects and called their methods directly. Both had to live in one Ray cluster, built from one image.</dd>
+<dt>This PR</dt><dd>Puts a small typed list of operations (a <b>role API</b>) in front of each side. The controller calls it through a client whose transport is either local (the same objects as before) or HTTP (a generator served by another job).</dd>
+<dt>Status</dt><dd><span class="verdict warn">Proposed — draft integration branch, to be split into smaller PRs; review open.</span> Not merged.</dd>
+</dl></div>
+<nav class="chain"><span class="here">1 · role APIs</span><a href="https://macandro96.github.io/gh-pages-poc/amahishi/pr-5799-refit-recovery.html">2 · refit recovery bug</a><a href="https://macandro96.github.io/gh-pages-poc/amahishi/pr-5799-vllm-image-builds.html">3 · vLLM image builds</a></nav>
+<p class="chainnote">Three pages on this PR, one question each. This one: how the controller reaches the generator.</p>
+
+<div class="bg"><b>Background.</b> The <span class="tip" tabindex="0" data-tip="The Ray actor that runs the training loop (examples/run_single_controller.py). It starts rollouts, starts training steps and starts weight copies.">SingleController</span> runs the training loop. It drives two sides: the <b>generator</b> (vLLM engines, <code>VllmGeneration</code>, which write the rollouts) and the <b>trainer</b> (<code>TQPolicy</code>, the training workers). After each training step it does a <span class="tip" tabindex="0" data-tip="Copying the trainer's new weights into the vLLM engines. vLLM first pauses its running requests, then takes the weights, then resumes.">refit</span>: pause vLLM, copy the new weights in, resume. Dotted words have a short explanation: hover or tap them.</div>
+
+<p>The PR adds <a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/components/api.py#L181"><code>GeneratorAPI</code></a> (15 operations) and <a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/components/api.py#L333"><code>TrainerAPI</code></a> (23). The controller now calls them through a <a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/components/client.py#L125"><code>ComponentClient</code></a>, which hands each call to a transport. <code>LocalTransport</code> calls the same object as before, in the same process. <code>HttpTransport</code> sends the call as JSON to a generator that a second job serves with <a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/examples/run_component.py#L30"><code>run_component.py</code></a>. The backend classes keep their methods; small <a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/components/local.py#L215">shims</a> map API names onto them.</p>
+
+<h2>One call, three ways: pausing vLLM before a refit</h2>
+<svg viewBox="0 0 980 812" role="img" aria-label="The pause-before-refit call traced through main, through this PR's unified mode, and through this PR's remote mode, with the data at each step">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ahd"/></marker></defs>
+<text x="149" y="22" class="hdr" text-anchor="middle">Before (main)</text>
+<text x="443" y="22" class="hdr" text-anchor="middle">This PR · unified (one job)</text>
+<text x="784" y="22" class="hdr" text-anchor="middle">This PR · remote (two jobs)</text>
+<text x="149" y="40" class="sub" text-anchor="middle">one Ray cluster, one image</text>
+<text x="443" y="40" class="sub" text-anchor="middle">one Ray cluster, one image</text>
+<text x="784" y="40" class="sub" text-anchor="middle">vLLM in its own job, image and nodes</text>
+
+<!-- row 1: the controller's call -->
+<rect x="14" y="52" width="270" height="66" rx="7" class="box"><title>The call site in SingleControllerActor._sync_weights</title></rect>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/2444c9b699d5287d864c6e3238aa5d2e08dda439/nemo_rl/algorithms/single_controller.py#L5936-L5940"><text x="26" y="70">single_controller.py:5937 (main)</text></a>
+<text x="26" y="88" class="data">_gen.pause_generation_for_refit(</text>
+<text x="26" y="104" class="data">  clear_cache=True, timeout_s=360.0)</text>
+<rect x="298" y="52" width="290" height="66" rx="7" class="new"><title>Same place in _sync_weights, now an API operation</title></rect>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/algorithms/single_controller.py#L5985-L5989"><text x="310" y="70">single_controller.py:5986</text></a>
+<text x="310" y="88" class="data">_generator.pause_for_weight_update(</text>
+<text x="310" y="104" class="data">  clear_cache=True, timeout_s=360.0)</text>
+<rect x="602" y="52" width="364" height="66" rx="7" class="new"/>
+<text x="614" y="70" class="note">the very same line: the controller cannot tell</text>
+<text x="614" y="88" class="data">_generator.pause_for_weight_update(</text>
+<text x="614" y="104" class="data">  clear_cache=True, timeout_s=360.0)</text>
+
+<!-- main lane: one direct arrow down -->
+<line x1="149" y1="118" x2="149" y2="520" class="arw" marker-end="url(#ah)"/>
+<text x="160" y="330" class="note">a plain method call on the</text>
+<text x="160" y="345" class="note">VllmGeneration object</text>
+<text x="160" y="360" class="note">itself: no client, no</text>
+<text x="160" y="375" class="note">operation list, no transport</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/2444c9b699d5287d864c6e3238aa5d2e08dda439/nemo_rl/algorithms/single_controller.py#L570"><text x="160" y="395">self._gen = gen_handle :570</text></a>
+
+<!-- row 2: client -->
+<line x1="443" y1="118" x2="443" y2="128" class="arw" marker-end="url(#ah)"/>
+<line x1="784" y1="118" x2="784" y2="128" class="arw" marker-end="url(#ah)"/>
+<rect x="298" y="130" width="290" height="58" rx="7" class="new"><title>Checks the operation exists in GeneratorAPI, binds the arguments, and returns a fallback if a needed capability is missing</title></rect>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/components/client.py#L166-L171"><text x="310" y="148">ComponentClient.call  client.py:166</text></a>
+<text x="310" y="163" class="note">checks the name, binds the arguments</text>
+<text x="310" y="179" class="data">{'clear_cache': True, 'timeout_s': 360.0}</text>
+<rect x="602" y="130" width="364" height="58" rx="7" class="new"/>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/components/client.py#L166-L171"><text x="614" y="148">ComponentClient.call  client.py:166</text></a>
+<text x="614" y="163" class="note">same client code, same check</text>
+<text x="614" y="179" class="data">{'clear_cache': True, 'timeout_s': 360.0}</text>
+
+<!-- row 3: transport -->
+<line x1="443" y1="188" x2="443" y2="198" class="arw" marker-end="url(#ah)"/>
+<line x1="784" y1="188" x2="784" y2="198" class="arw" marker-end="url(#ah)"/>
+<rect x="298" y="200" width="290" height="58" rx="7" class="new"><title>Same process: if the backend class lacks the operation, call its shim; otherwise call its own method</title></rect>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/components/client.py#L108-L112"><text x="310" y="218">LocalTransport.call  client.py:108</text></a>
+<text x="310" y="233" class="note">same process: find the shim, call it</text>
+<text x="310" y="249" class="data">shim(vllm_object, **inputs)</text>
+<rect x="602" y="200" width="364" height="160" rx="7" class="rem"><title>Encodes the inputs as JSON and POSTs them to the generator host; only JSON values and a short list of dataclasses may cross</title></rect>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/components/http.py#L156-L181"><text x="614" y="218">HttpTransport.call  http.py:156</text></a>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/components/wire.py#L52-L86"><text x="836" y="218">wire.encode :52</text></a>
+<text x="614" y="238" class="data">POST /v1/call</text>
+<text x="614" y="254" class="data">{"protocol": "nemo-rl-component-v1",</text>
+<text x="614" y="268" class="data"> "run_id": "demo-run",</text>
+<text x="614" y="282" class="data"> "instance_id": "d498c866-…",</text>
+<text x="614" y="296" class="data"> "request_id": "8145bd40-…",</text>
+<text x="614" y="310" class="data"> "operation": "pause_for_weight_update",</text>
+<text x="614" y="324" class="data"> "inputs": {"clear_cache": true,</text>
+<text x="614" y="338" class="data">            "timeout_s": 360.0}}</text>
+<text x="614" y="353" class="note red">the only step that differs: JSON over HTTP to job B</text>
+
+<!-- unified lane: long arrow to the shim -->
+<line x1="443" y1="258" x2="443" y2="452" class="arw" marker-end="url(#ah)"/>
+<text x="454" y="340" class="note">nothing is encoded:</text>
+<text x="454" y="355" class="note">the same Python values</text>
+<text x="454" y="370" class="note">go straight on</text>
+
+<!-- row 4: host (remote only) -->
+<line x1="784" y1="360" x2="784" y2="370" class="arw" marker-end="url(#ah)"/>
+<rect x="602" y="372" width="364" height="70" rx="7" class="rem"><title>The generator job's HTTP server. It decodes the call and runs it through its own in-process client</title></rect>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/components/http.py#L319-L350"><text x="614" y="390">ComponentService._call  http.py:319</text></a>
+<text x="614" y="405" class="note">checks run and instance ids, wire.decode, then</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/components/host.py#L117-L118"><text x="614" y="420">its own local_generator client  host.py:118</text></a>
+<text x="614" y="435" class="data">{'clear_cache': True, 'timeout_s': 360.0}</text>
+<line x1="784" y1="442" x2="784" y2="452" class="arw" marker-end="url(#ah)"/>
+
+<!-- row 5: the two PR paths meet at the shim -->
+<rect x="298" y="454" width="668" height="56" rx="7" class="meet"><title>Both PR paths now run the same LocalTransport and the same shim on the same kind of object</title></rect>
+<text x="310" y="472" class="hdr">The two new paths meet: same shim, same object</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/components/local.py#L118-L124"><text x="664" y="472">shim pause_for_weight_update  local.py:118</text></a>
+<text x="310" y="495" class="data">generation.pause_generation_for_refit(clear_cache=True, timeout_s=360.0)</text>
+<line x1="443" y1="510" x2="443" y2="520" class="arw" marker-end="url(#ah)"/>
+<line x1="784" y1="510" x2="784" y2="520" class="arw" marker-end="url(#ah)"/>
+
+<!-- row 6: all three meet in the backend -->
+<rect x="14" y="522" width="952" height="66" rx="7" class="meet"><title>The vLLM method is the same at main and at head</title></rect>
+<text x="490" y="541" class="hdr" text-anchor="middle">All three end in the same vLLM method, unchanged by this PR</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/models/generation/vllm/vllm_generation.py#L2333-L2359"><text x="490" y="559" text-anchor="middle">VllmGeneration.pause_generation_for_refit  vllm_generation.py:2333</text></a>
+<text x="490" y="577" class="data" text-anchor="middle">each vLLM leader: pause_generation_async.remote(clear_cache=True); ray.get(…, timeout=360.0) → True</text>
+
+<!-- row 7: result back -->
+<line x1="149" y1="588" x2="149" y2="598" class="arw" marker-end="url(#ah)"/>
+<line x1="443" y1="588" x2="443" y2="598" class="arw" marker-end="url(#ah)"/>
+<line x1="784" y1="588" x2="784" y2="598" class="arw" marker-end="url(#ah)"/>
+<rect x="14" y="600" width="270" height="46" rx="7" class="box"/>
+<text x="26" y="618" class="note">back to the controller</text>
+<text x="26" y="636" class="data">True</text>
+<rect x="298" y="600" width="290" height="46" rx="7" class="new"/>
+<text x="310" y="618" class="note">back through the client</text>
+<text x="310" y="636" class="data">True</text>
+<rect x="602" y="600" width="364" height="46" rx="7" class="rem"/>
+<text x="614" y="618" class="data">{"request_id": "8145bd40-…", "result": true}</text>
+<text x="614" y="636" class="data">→ wire.decode → True</text>
+
+<!-- legend -->
+<rect x="14" y="660" width="14" height="12" rx="3" class="box"/><text x="34" y="670" class="note">existing code</text>
+<rect x="124" y="660" width="14" height="12" rx="3" class="new"/><text x="144" y="670" class="note">new in this PR, both modes</text>
+<rect x="300" y="660" width="14" height="12" rx="3" class="rem"/><text x="320" y="670" class="note">remote only: where the paths differ</text>
+<rect x="526" y="660" width="14" height="12" rx="3" class="meet"/><text x="546" y="670" class="note">where the paths meet</text>
+<text x="14" y="690" class="note">Values: a CPU run of the PR's client, HTTP host and wire code at head, with a stand-in vLLM object. 360.0 s = default refit_timeout_s 300 + 60 s grace.</text>
+
+<!-- bulk data around the controller -->
+<rect x="14" y="704" width="952" height="100" rx="7" class="box"/>
+<text x="26" y="724" class="hdr">Remote mode: the controller sends only small calls. Bulk data takes three other roads.</text>
+<text x="26" y="746" class="data">NeMo-Gym ──rollout requests (OpenAI HTTP)──▶ the endpoints vLLM lists in describe()</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/algorithms/single_controller_utils/setup.py#L2604-L2607"><text x="730" y="746">setup.py:2607</text></a>
+<text x="26" y="768" class="data">vLLM ──captured tokens (ZeroMQ)──▶ the trainer's TransferQueue</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/algorithms/single_controller_utils/setup.py#L3066-L3076"><text x="730" y="768">setup.py:3066</text></a>
+<text x="26" y="790" class="data">trainer ──weights: NCCL, or only changed values over ZeroMQ / S3──▶ vLLM</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/weight_sync/collective_weight_synchronizer.py#L132-L139"><text x="730" y="790">NCCL :132</text></a>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/models/generation/vllm/vllm_generation.py#L2287"><text x="820" y="790">changed only :2287</text></a>
+</svg>
+
+<p>The two new paths meet early: the generator job wraps its vLLM object with the same <a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/components/local.py#L253-L266"><code>local_generator</code></a> client the unified controller uses (<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/components/host.py#L117-L118">host.py:118</a>). So everything below the HTTP hop is one piece of code. All three paths end in a vLLM method this PR does not touch.</p>
+
+<h2>What still differs after they meet</h2>
+<ul class="diffs">
+<li><b>What can cross.</b> The wire takes JSON values plus <a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/components/wire.py#L35-L41">five allowed dataclasses</a>. Tensors, functions and Ray handles are refused. That is why only the generator can be served for now: two trainer operations still take a loss function and are marked <a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/components/api.py#L348-L358">local-only</a>.</li>
+<li><b>Missing features.</b> Each backend lists the optional <span class="tip" tabindex="0" data-tip="Named groups of optional operations: token_capture, collective_weights, delta_weights (generator); collective_weights, memory_phases (trainer). vLLM lists all three generator ones.">capabilities</span> it has (<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/models/generation/vllm/vllm_generation.py#L229-L233">vLLM's list</a>). For one it lacks, the client returns a safe default or raises. Example from our run: a backend without <code>delta_weights</code> gets <code>None</code> from <code>stop_delta_receivers</code>, and <code>UnsupportedCapabilityError</code> from <code>prepare_delta_update</code>. Remote mode checks the needed ones once, at connect time, together with backend, model, OpenAI endpoints and weight-update world size (<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/components/remote.py#L186-L218">remote.py:186</a>).</li>
+<li><b>Refused at startup.</b> Remote mode rejects 12 features before any GPU is reserved (<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/components/remote.py#L57-L81">remote.py:57</a>): shared GPUs, checkpointing, rollout snapshots, fleet health, the refit actor, rollouts without NeMo-Gym, VLMs, PPO, distillation, and three more.</li>
+<li><b>Errors and time.</b> A remote error comes back as <code>RemoteCallError</code>. The client never retries; a lost reply means "may still be running". Each HTTP call also has its own time limit (<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/components/remote.py#L36">600 s by default</a>) on top of the operation's own 360 s.</li>
+<li><b>Code that still needs the object.</b> A few features not yet in the API ask the client for the object itself (<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/components/client.py#L185-L195"><code>client.local()</code></a>). That works in unified mode and raises in remote mode.</li>
+</ul>
+<!-- review-comment links (.cref) go here once the review is posted -->
+
+<h2>Why keep both</h2>
+<p><b>Unified</b> is the default and the only mode most runs need. It runs the same backend methods in the same order as main; the author's GB300 check (3 GRPO steps, Qwen2.5-0.5B, run on the first 11 of the 18 commits) gave bit-identical final weights and equal loss against main. <b>Remote</b> lets vLLM run from its own image on other nodes. The PR also gives vLLM its own uv project (<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/packages/vllm/pyproject.toml"><code>packages/vllm</code></a>), so the two images can pin their libraries apart. The same check across two jobs also gave bit-identical weights. In exchange, remote mode gives up everything on the startup list above for now.</p>
+
+<div class="hl">For a reviewer: the design question is the layer in the middle. Below it, nothing changed: the controller calls the same vLLM method with the same arguments. Above it, the controller now names intents (<code>pause_for_weight_update</code>) instead of backend methods. The new risk sits in the red boxes: what can cross the wire, and what remote mode still has to refuse.</div>
+
+</div>
+</body>
+</html>

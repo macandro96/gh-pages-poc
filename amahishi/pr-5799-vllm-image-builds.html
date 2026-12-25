@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #5799 — the packages/vllm move breaks two image builds</title>
+<style>
+:root{--bg:#0d1117;--surface:#161b22;--surface2:#1c2128;--border:#30363d;--text:#e6edf3;--dim:#8b949e;
+  --accent:#58a6ff;--green:#3fb950;--red:#f85149;--orange:#d29922}
+:root[data-theme="light"]{--bg:#ffffff;--surface:#f6f8fa;--surface2:#eaeef2;--border:#d0d7de;--text:#1f2328;
+  --dim:#59636e;--accent:#0969da;--green:#1a7f37;--red:#cf222e;--orange:#9a6700}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:28px 16px 70px}
+h1{font-size:22px;margin:0 0 8px;line-height:1.3}
+h2{font-size:18px;margin:30px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+code{background:var(--surface2);padding:1.5px 5px;border-radius:5px;font:13px ui-monospace,SFMono-Regular,Menlo,monospace}
+.sub{color:var(--dim);font-size:13.5px;margin:0 0 16px}
+#theme-toggle{position:fixed;top:14px;right:16px;z-index:200;background:var(--surface);border:1px solid var(--border);
+  color:var(--text);border-radius:20px;padding:6px 12px;font:13px/1 ui-monospace,Menlo,monospace;cursor:pointer}
+.status{border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:2px 16px 10px;margin:0 0 18px}
+.status dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:12px 0 0}
+.status dt{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;padding-top:2px}
+.status dd{margin:0;font-size:14px}
+.verdict{font-weight:700}.verdict.good{color:var(--green)}.verdict.open{color:var(--red)}.verdict.warn{color:var(--orange)}
+nav.chain{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px;padding:0}
+nav.chain a,nav.chain span{display:inline-block;padding:5px 11px;border:1px solid var(--border);
+  border-radius:20px;background:var(--surface);text-decoration:none;color:var(--accent);
+  font-size:12.5px;line-height:1.3;white-space:nowrap}
+nav.chain a:hover{background:var(--surface2)}
+nav.chain span.here{background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:600}
+p.chainnote{color:var(--dim);font-size:12px;margin:0 0 18px}
+.bg{border-left:4px solid var(--dim);background:var(--surface);padding:8px 14px;margin:0 0 14px;font-size:14px}
+.tip{border-bottom:1px dotted var(--dim);cursor:help;position:relative;outline:none}
+.tip:hover::after,.tip:focus::after{content:attr(data-tip);position:absolute;left:0;top:1.7em;z-index:60;width:max-content;
+  max-width:min(340px,80vw);white-space:normal;background:var(--surface2);color:var(--text);border:1px solid var(--border);
+  border-radius:6px;padding:7px 10px;font:13px/1.45 -apple-system,sans-serif;font-weight:400;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+.hl{border-left:3px solid var(--accent);background:var(--surface);padding:12px 16px;margin:16px 0;border-radius:0 8px 8px 0}
+.cref{margin:6px 0 0;font-size:13px}
+.cref a{display:inline-block;padding:4px 10px;border:1px solid var(--border);border-radius:16px;background:var(--surface);
+  font:12.5px ui-monospace,Menlo,monospace;margin:2px 4px 2px 0}
+.cref a:hover{background:var(--surface2);text-decoration:none}
+ul.diffs li{margin:5px 0}
+svg{max-width:100%;height:auto;display:block;margin:14px 0}
+svg .box{fill:var(--surface);stroke:var(--border);stroke-width:1.3}
+svg .new{fill:var(--surface);stroke:var(--orange);stroke-width:1.8}
+svg .rem{fill:var(--surface);stroke:var(--red);stroke-width:1.9}
+svg .meet{fill:var(--surface2);stroke:var(--accent);stroke-width:1.7}
+svg .hdr{fill:var(--text);font:bold 13.5px -apple-system,sans-serif}
+svg .sub{fill:var(--dim);font:11px -apple-system,sans-serif}
+svg .row{fill:var(--dim);font:bold 11.5px -apple-system,sans-serif}
+svg .data{fill:var(--text);font:10.5px ui-monospace,Menlo,monospace}
+svg .note{fill:var(--dim);font:11px -apple-system,sans-serif}
+svg .red{fill:var(--red)}
+svg a text{text-decoration:underline;fill:var(--accent);font:11px ui-monospace,Menlo,monospace}
+svg .arw{stroke:var(--dim);stroke-width:1.3;fill:none}
+svg .ahd{fill:var(--dim)}
+.diff{font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--surface);border:1px solid var(--border);
+  border-radius:8px;padding:12px;overflow-x:auto;white-space:pre;margin:10px 0}
+.diff .add{color:var(--green)}.diff .del{color:var(--red)}.diff .hunk{color:var(--accent)}
+.where{border-left:4px solid var(--accent);background:var(--surface);padding:6px 12px;margin:6px 0 10px;font-size:14px}
+.warn{border-left:3px solid var(--red);background:var(--surface);padding:12px 16px;margin:16px 0;border-radius:0 8px 8px 0}
+.mono{font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--surface);border:1px solid var(--border);
+  border-radius:8px;padding:12px;overflow-x:auto;white-space:pre;margin:10px 0}
+.mono .c{color:var(--dim)}.mono .r{color:var(--red)}.mono .g{color:var(--green)}
+svg .busy{fill:var(--surface);stroke:var(--orange);stroke-width:1.8}
+svg .wait{fill:var(--surface2);stroke:var(--dim);stroke-width:1.2;stroke-dasharray:4 3}
+svg .ovl{fill:var(--red);fill-opacity:.18;stroke:var(--red);stroke-width:1.6}
+svg .okl{stroke:var(--green);stroke-width:2.4}
+svg .badl{stroke:var(--red);stroke-width:2.4}
+svg .grid{stroke:var(--border);stroke-width:1;stroke-dasharray:2 4}
+svg .grn{fill:var(--green)}
+svg .x{fill:var(--red);font:bold 16px -apple-system,sans-serif}
+svg .lab{fill:var(--text);font:bold 12px -apple-system,sans-serif}
+svg .tick{fill:var(--dim);font:11px ui-monospace,Menlo,monospace}
+svg .in{fill:var(--text);font:11px -apple-system,sans-serif}
+</style>
+<script>(function(){try{if(localStorage.getItem('gh-pages-theme')==='light')
+  document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
+</head>
+<body>
+<button id="theme-toggle" aria-label="Toggle light/dark theme">🌙 dark</button>
+<script>(function(){var r=document.documentElement,K='gh-pages-theme';
+  function lbl(){var b=document.getElementById('theme-toggle');if(b)b.textContent=r.getAttribute('data-theme')==='light'?'☀ light':'🌙 dark';}
+  function wire(){var b=document.getElementById('theme-toggle');if(!b)return;
+    b.onclick=function(){if(r.getAttribute('data-theme')==='light'){r.removeAttribute('data-theme');try{localStorage.setItem(K,'dark')}catch(e){}}
+      else{r.setAttribute('data-theme','light');try{localStorage.setItem(K,'light')}catch(e){}}lbl();};lbl();}
+  document.readyState!=='loading'?wire():document.addEventListener('DOMContentLoaded',wire);})();</script>
+<div class="wrap">
+
+<h1>Moving vLLM into packages/vllm breaks the NGC image build and silently drops custom vLLM builds</h1>
+<p class="sub"><a href="https://github.com/NVIDIA-NeMo/RL/pull/5799">NVIDIA-NeMo/RL #5799</a> (draft) · code links pinned to head <code>0c1fd52</code>; links marked <b>main</b> point at the PR's base <code>2444c9b</code></p>
+
+<div class="status"><dl>
+<dt>Before</dt><dd>Both image builds read vLLM's version and files from the root <code>pyproject.toml</code> and <code>uv.lock</code>.</dd>
+<dt>This PR</dt><dd>Moves vLLM into its own uv project, <code>packages/vllm</code>, and updates most build steps. Two Dockerfile lines still point at the root files.</dd>
+<dt>Status</dt><dd><span class="verdict open">Open — not fixed in this PR.</span> Raised in this review as findings C2 and C3. No GitHub CI workflow builds either image, so CI will not catch them.</dd>
+</dl></div>
+<nav class="chain"><a href="https://macandro96.github.io/gh-pages-poc/amahishi/pr-5799-role-apis.html">1 · role APIs</a><a href="https://macandro96.github.io/gh-pages-poc/amahishi/pr-5799-refit-recovery.html">2 · refit recovery bug</a><span class="here">3 · vLLM image builds</span></nav>
+<p class="chainnote">Three pages on this PR, one question each. This one: what the packaging move misses in the Dockerfiles.</p>
+
+<div class="bg"><b>Background.</b> The image builds in stages. One stage installs the dependencies from the uv locks. The release stage then copies the source tree on top. A <span class="tip" tabindex="0" data-tip="nemo_rl/utils/prefetch_venvs.py: builds each Ray worker's Python environment (venv) at image build time, so runs do not build them on start.">prefetch</span> step builds the vLLM workers' venvs. Since commit 9 of this PR, the root <code>uv.lock</code> has no vLLM entry: vLLM is pinned only in <a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/packages/vllm/pyproject.toml#L44"><code>packages/vllm</code></a>. Dotted words have a short explanation: hover or tap them.</div>
+
+<p>The PR moved most build steps to the new files, for example <a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/docker/Dockerfile.ngc_pytorch#L109">Dockerfile.ngc_pytorch:109</a> and <a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/docker/Dockerfile#L285">Dockerfile:285</a>. It missed two lines that the diff does not touch. One reads the vLLM version from the root lock, and now finds nothing. The other protects the root files from being overwritten, but the custom-vLLM script now edits different files.</p>
+
+<h2>What each build step reads, before and after</h2>
+<svg viewBox="0 0 940 526" role="img" aria-label="Two image builds, step by step, on main and with this PR. The NGC build reads an empty vLLM version and stops. The custom vLLM build has its edits overwritten and installs stock vLLM.">
+<text x="14" y="22" class="hdr">Which file each step reads, and what it finds</text>
+
+<text x="14" y="48" class="lab">A · NGC image: Dockerfile.ngc_pytorch, stage build_vllm</text>
+<text x="926" y="48" class="note red" text-anchor="end">this PR: the build stops</text>
+<text x="405" y="68" class="lab" text-anchor="middle">main</text>
+<text x="755" y="68" class="lab" text-anchor="middle">this PR</text>
+
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/docker/Dockerfile.ngc_pytorch#L65"><text x="14" y="94">L65 COPY uv.lock</text></a>
+<text x="14" y="110" class="note">copies the ROOT lock</text>
+<rect x="240" y="76" width="330" height="44" rx="7" class="box"/>
+<text x="252" y="94" class="data">name = "vllm"</text>
+<text x="252" y="110" class="data">version = "0.35.0"</text>
+<rect x="584" y="76" width="342" height="44" rx="7" class="rem"/>
+<text x="596" y="94" class="data">0 matches for name = "vllm"</text>
+<text x="596" y="110" class="note">vLLM now lives in packages/vllm/uv.lock</text>
+
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/docker/Dockerfile.ngc_pytorch#L69-L70"><text x="14" y="146">L69 read the version</text></a>
+<text x="14" y="162" class="note">grep | grep | sed</text>
+<rect x="240" y="128" width="330" height="44" rx="7" class="box"/>
+<text x="252" y="146" class="data">VLLM_VERSION=0.35.0</text>
+<rect x="584" y="128" width="342" height="44" rx="7" class="rem"/>
+<text x="596" y="146" class="data">VLLM_VERSION=</text>
+<text x="596" y="162" class="note">empty; with no pipefail the script keeps going</text>
+
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/docker/Dockerfile.ngc_pytorch#L73"><text x="14" y="198">L73 git checkout</text></a>
+<text x="14" y="214" class="note">the next stage needs this one</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/docker/Dockerfile.ngc_pytorch#L113"><text x="14" y="230">(L113 mounts it)</text></a>
+<rect x="240" y="180" width="330" height="56" rx="7" class="box"/>
+<text x="252" y="198" class="data">git checkout v0.35.0</text>
+<text x="252" y="214" class="note grn">vLLM wheel is built ✓</text>
+<rect x="584" y="180" width="342" height="56" rx="7" class="rem"/>
+<text x="596" y="198" class="data">error: pathspec 'v' did not match any</text>
+<text x="596" y="212" class="data">file(s) known to git</text>
+<text x="596" y="228" class="note red">stage fails, so no image</text>
+
+<line x1="14" y1="250" x2="926" y2="250" class="grid"/>
+<text x="14" y="272" class="lab">B · Custom vLLM image: docker/Dockerfile with BUILD_CUSTOM_VLLM=1</text>
+<text x="926" y="272" class="note red" text-anchor="end">this PR: builds fine, ships stock vLLM</text>
+<text x="405" y="292" class="lab" text-anchor="middle">main</text>
+<text x="755" y="292" class="lab" text-anchor="middle">this PR</text>
+
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/docker/Dockerfile#L349-L352"><text x="14" y="318">L350 build-custom-vllm.sh</text></a>
+<text x="14" y="334" class="note">points vLLM at 3rdparty/vllm</text>
+<rect x="240" y="300" width="330" height="56" rx="7" class="box"/>
+<text x="252" y="318" class="data">edits pyproject.toml, uv.lock (root)</text>
+<text x="252" y="334" class="data">vllm = {path="3rdparty/vllm", editable}</text>
+<rect x="584" y="300" width="342" height="56" rx="7" class="new"/>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/tools/build-custom-vllm.sh#L108"><text x="596" y="318">edits packages/vllm/pyproject.toml :108</text></a>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/tools/build-custom-vllm.sh#L160"><text x="596" y="333">and re-locks packages/vllm/uv.lock :160</text></a>
+<text x="596" y="348" class="data">vllm = {path="../../3rdparty/vllm", …}</text>
+
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/docker/Dockerfile#L742-L746"><text x="14" y="382">L743 release COPY</text></a>
+<text x="14" y="398" class="note">copies the source tree again,</text>
+<text x="14" y="412" class="note">skipping excluded paths</text>
+<rect x="240" y="364" width="330" height="56" rx="7" class="box"/>
+<text x="252" y="382" class="data">--exclude=pyproject.toml --exclude=uv.lock</text>
+<text x="252" y="398" class="note grn">the edited root files are skipped: kept ✓</text>
+<rect x="584" y="364" width="342" height="56" rx="7" class="rem"/>
+<text x="596" y="382" class="data">packages/vllm/uv.lock is not "uv.lock"</text>
+<text x="596" y="398" class="note">an exclude matches the exact path only, so the</text>
+<text x="596" y="412" class="note red">stock files overwrite the custom edits</text>
+
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/docker/Dockerfile#L795"><text x="14" y="446">L795 prefetch venvs</text></a>
+<text x="14" y="462" class="note">builds the vLLM worker venvs</text>
+<rect x="240" y="428" width="330" height="56" rx="7" class="box"/>
+<text x="252" y="446" class="data">worker venvs: custom vLLM</text>
+<text x="252" y="462" class="note grn">what BUILD_CUSTOM_VLLM asked for ✓</text>
+<rect x="584" y="428" width="342" height="56" rx="7" class="rem"/>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/nemo_rl/utils/venvs.py#L165-L176"><text x="596" y="446">uv sync --locked --directory packages/vllm</text></a>
+<text x="596" y="462" class="data">→ vllm==0.35.0 from PyPI</text>
+<text x="596" y="477" class="note red">no error, no warning</text>
+
+<rect x="14" y="496" width="14" height="12" rx="3" class="box"/><text x="34" y="506" class="note">works as intended</text>
+<rect x="160" y="496" width="14" height="12" rx="3" class="new"/><text x="180" y="506" class="note">changed by this PR, correct</text>
+<rect x="356" y="496" width="14" height="12" rx="3" class="rem"/><text x="376" y="506" class="note">goes wrong</text>
+<text x="14" y="522" class="note">Checked at head: the root uv.lock has 0 vllm entries, and the same grep on packages/vllm/uv.lock gives 0.35.0. git error text from a local run.</text>
+</svg>
+
+<p><b>Why B is silent.</b> BuildKit matches an exclude without wildcards against the whole path (<a href="https://github.com/moby/patternmatcher/blob/5a6d8429a19bb6948a372ff19e86fe83599a04b7/patternmatcher.go#L320-L321">patternmatcher.go:320</a>). So <code>--exclude=uv.lock</code> skips only the root file, never <code>packages/vllm/uv.lock</code>. The prefetch then syncs the stock lock, which pins <code>vllm==0.35.0</code>. The image's fingerprint is computed from those same stock files (<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/docker/Dockerfile#L861">Dockerfile:861</a>), so nothing complains at run time either. The comment on the COPY still says it protects the files <code>build-custom-vllm.sh</code> alters (<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/docker/Dockerfile#L742">L742</a>). The custom FlashInfer build (<code>BUILD_CUSTOM_FLASHINFER</code>) edits the same <code>packages/vllm</code> files, so it loses its edits the same way.</p>
+
+<h2>What would fix it — proposed, not in the PR</h2>
+<p>Nothing below is implemented in the PR. Neither line is in the diff, so the review can show these changes but cannot offer them as GitHub suggestions.</p>
+<p class="where"><b>Where the fix lands: RL only, two Dockerfiles.</b> <a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/docker/Dockerfile.ngc_pytorch#L65"><code>Dockerfile.ngc_pytorch</code></a> reads the vLLM project's lock, and <a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/docker/Dockerfile#L742-L746"><code>Dockerfile</code></a> also excludes the vLLM project's two files. <b>No change to the scripts or to <code>packages/vllm</code>:</b> they already edit the right files. Only the image build still looks at the old ones.</p>
+<pre class="diff"><span class="hunk">@@ docker/Dockerfile.ngc_pytorch L64-L67 · stage build_vllm</span>
+ WORKDIR /opt
+<span class="del">-COPY --from=nemo-rl uv.lock /tmp/uv.lock
+</span><span class="add">+# vLLM is pinned in its own uv project; the root lock has no vllm entry.
++COPY --from=nemo-rl packages/vllm/uv.lock /tmp/uv.lock
+</span>
+ RUN &lt;&lt;"EOF" bash -exu</pre>
+<pre class="diff"><span class="hunk">@@ docker/Dockerfile L741-L746 · release stage</span>
+ # Copy in source from build context (defaults to cloned repo, can be overridden)
+<span class="del">-# Exclude pyproject.toml and uv.lock since those may be altered by build-custom-vllm.sh
+</span><span class="add">+# Exclude the project files build-custom-vllm.sh / build-custom-flashinfer.sh may alter.
++# An exclude matches the exact path, so packages/vllm's files need their own entries.
+</span> COPY --from=nemo-rl --exclude=pyproject.toml --exclude=uv.lock \
+<span class="add">+    --exclude=packages/vllm/pyproject.toml --exclude=packages/vllm/uv.lock \
+</span>     --exclude=3rdparty/Megatron-Bridge-workspace/Megatron-Bridge/3rdparty/Megatron-LM/megatron/bridge \
+     --exclude=3rdparty/Megatron-Bridge-workspace/Megatron-Bridge/3rdparty/Megatron-LM/megatron/bridge/** \
+     . /opt/nemo-rl</pre>
+<p>With the first change, the same grep at head prints <code>0.35.0</code> (we ran it on <code>packages/vllm/uv.lock</code>). The second change keeps the custom files the script wrote, as main did. Neither image has been built with these changes.</p>
+<!-- review-comment links (.cref) go here once the review is posted -->
+
+<div class="warn"><b>Why it matters.</b> A fails loudly, but only when someone builds the NGC image, and nothing on the PR builds it. B is worse: <code>BUILD_CUSTOM_VLLM=1</code> is the documented way to ship a patched vLLM (<a href="https://github.com/NVIDIA-NeMo/RL/blob/0c1fd5219e4dbfc7504ac0f6c90705761aa37373/fern/versions/nightly/pages/guides/use-custom-vllm.md#L63-L71">use-custom-vllm guide</a>). The image builds and looks right, but it runs stock vLLM 0.35.0, without the patch. Both fixes are small: one path in a COPY, and one extra exclude line.</div>
+
+</div>
+</body>
+</html>
